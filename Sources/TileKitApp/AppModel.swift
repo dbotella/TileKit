@@ -1,0 +1,1282 @@
+import AppKit
+import Foundation
+import Observation
+import TileKit
+
+enum DeskChromeState: Equatable {
+    case daemonStopped
+    case unmanaged
+    case managed(LayoutKind, policy: String)
+    case unavailable
+}
+
+@MainActor
+@Observable
+final class AppModel {
+    var status: DaemonStatusReport = ServiceController.status()
+    var lastMessage: String = ""
+    var lastError: String = ""
+    var isBusy = false
+    var operationState = OperationState()
+    var gap: Double = UserDefaults.standard.object(forKey: "layoutGap") as? Double ?? 8
+    var ratio: Double = UserDefaults.standard.object(forKey: "layoutRatio") as? Double ?? 0.6
+    var previewWindowCount: Int = 0
+    var currentSpaceIDs: [UInt64] = []
+    var workArea: LayoutRect = LayoutRect(x: 0, y: 0, width: 1440, height: 900)
+    var minimumSizes: [LayoutSize] = []
+    var focusedKind: LayoutKind?
+    var hotkeyStatus: String = "⌃⌥T"
+    var spaceNames = SpaceIdentityStore.loadOrEmpty()
+    var spaceConfigs = SpaceConfigStore.loadOrEmpty()
+    /// Preferred primary-pane app owner for this Space (nil = frontmost).
+    var mainApp: String? = nil
+    /// Eligible owner names on the current Space (for the Main picker).
+    var eligibleOwnerNames: [String] = []
+    var canUndo = false
+    var undoLabel: String = "Annuler"
+    var menuBarIcon: NSImage = MenuBarGlyphRenderer.image(state: .unmanaged, windowCount: 0)
+    var spaceLabelIndex: Int? = nil
+    /// Rectangle-style green button → maximize (opt-in; default off).
+    var greenButtonMaximizeEnabled: Bool = UserDefaults.standard.bool(forKey: "greenButtonMaximizeOptIn")
+    /// Single-window ⌃⌥ snaps (opt-in; **default off** — 0.15.2 freeze).
+    var rectangleSnapsEnabled: Bool = UserDefaults.standard.bool(forKey: RectangleSnap.enabledDefaultsKey)
+    var wheelThemeSettings: WheelThemeSettings = WheelThemeStore.load()
+    /// Competing window managers currently running (doctor-style).
+    var competingWindowManagers: [String] = []
+    /// Kill switch for CGEvent taps / Carbon hotkey (0.16).
+    var inputInterceptionSuspended: Bool = InputInterceptionSettings.isSuspended
+    var deskRecipes = DeskRecipeStore.loadOrEmpty()
+    var showDiscoverySheet = false
+    var showWorkspaceComposer = false
+    var showDeskFill = false
+    var deskFill: DeskFillSession?
+    var composerEditingRecipeID: UUID?
+    /// HotkeyClash-style panel text scale (⌘+ / ⌘−), 1.0…1.5.
+    var panelTextScale: Double = PanelTextSize.clamped(
+        UserDefaults.standard.object(forKey: PanelTextSize.defaultsKey) as? Double ?? 1.0
+    )
+    /// Brief undo affordance after apply (idea 7).
+    var undoToastVisible = false
+    @ObservationIgnored private var undoToastTask: Task<Void, Never>?
+    /// Live Accessibility (AX) trust — required to move windows / run the wheel.
+    var accessibilityTrusted = false
+    /// Eligible windows on the current Space (for composer assignment).
+    var eligibleWindows: [WindowInfo] = []
+    /// Opt-in launch at login (`SMAppService`) — never auto-enabled.
+    var launchAtLogin = LaunchAtLoginController()
+
+    @ObservationIgnored private var lastRefreshAt: Date = .distantPast
+    @ObservationIgnored private var refreshInFlight = false
+    @ObservationIgnored private var spaceObserver: NSObjectProtocol?
+    @ObservationIgnored private var cachedThumbnails: [LayoutKind: LayoutThumbnail] = [:]
+    @ObservationIgnored private let operations = OperationCoordinator(timeoutSeconds: 8)
+    @ObservationIgnored private var inFlightTask: Task<Void, Never>?
+    @ObservationIgnored private var accessibilityPollTask: Task<Void, Never>?
+    @ObservationIgnored private var loadedConfigSpaceID: UInt64?
+    /// Frontmost app before the selector stole focus — used as main fallback.
+    @ObservationIgnored private var rememberedFrontmostPID: Int32?
+    private let refreshInterval: TimeInterval = 0.75
+    private static let greenButtonKey = "greenButtonMaximizeOptIn"
+    private static let snapsKey = RectangleSnap.enabledDefaultsKey
+    private static let gapKey = "layoutGap"
+    private static let ratioKey = "layoutRatio"
+    private static let discoveryKey = "tilekitDidShowDiscovery_0_10"
+
+    /// Active layout from **daemon managed Spaces only** — never from UI focus.
+    var activeManaged: ManagedSpaceDTO? {
+        status.managedSpaces.first { currentSpaceIDs.contains($0.spaceID) }
+    }
+
+    var activeKind: LayoutKind? {
+        guard let layout = activeManaged?.layout else { return nil }
+        return LayoutKind(rawValue: layout)
+    }
+
+    var activePolicy: String {
+        activeManaged?.policy ?? "unmanaged"
+    }
+
+    var primarySpaceID: UInt64? { currentSpaceIDs.first }
+
+    var deskTitle: String {
+        spaceNames.displayTitle(spaceID: primarySpaceID, fallbackIndex: spaceLabelIndex)
+    }
+
+    var deskChrome: DeskChromeState {
+        if !status.running { return .daemonStopped }
+        if status.spaceCapability == "unsupported" { return .unavailable }
+        if let kind = activeKind {
+            return .managed(kind, policy: activePolicy)
+        }
+        return .unmanaged
+    }
+
+    var advisorContext: AdvisorContext {
+        AdvisorContext(
+            windowCount: previewWindowCount,
+            workArea: workArea,
+            minimumSizes: minimumSizes,
+            activeKind: activeKind,
+            config: LayoutConfig(gap: gap, padding: .zero, mainRatio: ratio)
+        )
+    }
+
+    var suggestedIntents: [LayoutIntentSuggestion] {
+        LayoutAdvisor.suggestedIntents(context: advisorContext)
+    }
+
+    var suggestedKinds: [LayoutKind] {
+        suggestedIntents.map(\.kind)
+    }
+
+    func intentLabel(for kind: LayoutKind) -> String {
+        if let match = suggestedIntents.first(where: { $0.kind == kind }) {
+            return match.label
+        }
+        return LayoutIntent.from(kind: kind, config: advisorContext.config).displayLabel
+    }
+
+    var focusedIntent: LayoutIntent? {
+        guard let focusedKind else { return nil }
+        return LayoutIntent.from(kind: focusedKind, config: advisorContext.config)
+    }
+
+    /// Cycle main/center proportion (Rectangle-style). Updates focus to the matching alias.
+    func cycleFocusedRatio() {
+        guard let focusedKind else { return }
+        var intent = LayoutIntent.from(kind: focusedKind, config: advisorContext.config)
+        guard intent.structure == .main || intent.structure == .center else {
+            lastMessage = "Ratio cycle applies to main / center layouts"
+            return
+        }
+        intent = LayoutIntent.cycleRatio(intent)
+        if let nextRatio = intent.ratio {
+            // Keep slider in sync when the alias still uses config.mainRatio.
+            ratio = nextRatio
+            UserDefaults.standard.set(nextRatio, forKey: Self.ratioKey)
+            cachedThumbnails.removeAll()
+        }
+        let alias = intent.resolveAlias(config: advisorContext.config)
+        self.focusedKind = alias
+        lastMessage = intent.displayLabel
+        lastError = ""
+    }
+
+    func applyIntent(_ intent: LayoutIntent) {
+        let kind = intent.resolveAlias(config: advisorContext.config)
+        if let r = intent.ratio, intent.structure == .main || intent.structure == .center {
+            ratio = r
+            UserDefaults.standard.set(r, forKey: Self.ratioKey)
+            cachedThumbnails.removeAll()
+        }
+        if let app = intent.mainApp {
+            mainApp = app
+        }
+        focusedKind = kind
+        Task { _ = await applyAsync(kind) }
+    }
+
+    /// Keyboard / wheel: principal pane on this edge (uses current ratio slider).
+    func focusMain(edge: LayoutEdge) {
+        let intent = LayoutIntent.forArrow(edge, ratio: ratio)
+        focusedKind = intent.resolveAlias(config: advisorContext.config)
+        lastMessage = intent.displayLabel
+    }
+
+    func presentDiscoveryIfNeeded() {
+        guard !UserDefaults.standard.bool(forKey: Self.discoveryKey) else { return }
+        UserDefaults.standard.set(true, forKey: Self.discoveryKey)
+        showDiscoverySheet = true
+        lastMessage = "⌃⌥ roue · ⌃⌥T grille · ⌘/ ou ? pour tous les raccourcis"
+    }
+
+    func dismissDiscovery() {
+        showDiscoverySheet = false
+    }
+
+    func reloadDeskRecipes() {
+        deskRecipes = DeskRecipeStore.loadOrEmpty()
+    }
+
+    var composerAppCatalog: [RunningAppIdentity] {
+        RunningAppCatalog.identities(from: eligibleWindows)
+    }
+
+    func openWorkspaceComposer(recipeID: UUID? = nil) {
+        composerEditingRecipeID = recipeID
+        showWorkspaceComposer = true
+    }
+
+    func increaseTextScale() {
+        panelTextScale = PanelTextSize.increased(from: panelTextScale)
+        UserDefaults.standard.set(panelTextScale, forKey: PanelTextSize.defaultsKey)
+        lastMessage = String(format: "Texte ×%.1f", panelTextScale)
+    }
+
+    func decreaseTextScale() {
+        panelTextScale = PanelTextSize.decreased(from: panelTextScale)
+        UserDefaults.standard.set(panelTextScale, forKey: PanelTextSize.defaultsKey)
+        lastMessage = String(format: "Texte ×%.1f", panelTextScale)
+    }
+
+    func setPanelTextScale(_ value: Double) {
+        panelTextScale = PanelTextSize.clamped(value)
+        UserDefaults.standard.set(panelTextScale, forKey: PanelTextSize.defaultsKey)
+        lastMessage = String(format: "Texte ×%.1f", panelTextScale)
+    }
+
+    /// Snap Assist–lite: fill each cell among open windows, then apply + optional save.
+    func startDeskFill(kind: LayoutKind? = nil) {
+        refreshSync(force: true)
+        let resolved = kind ?? focusedKind ?? activeKind ?? .columns
+        let candidates = RunningAppCatalog.candidates(from: eligibleWindows)
+        guard !candidates.isEmpty else {
+            lastError = "Aucune fenêtre à placer"
+            return
+        }
+        let cells = max(2, min(candidates.count, 6))
+        deskFill = DeskFillSession(kind: resolved, cellCount: cells, pool: candidates)
+        showDeskFill = true
+        lastMessage = "Remplir \(cells) cases · \(resolved.displayName)"
+        lastError = ""
+        refreshPointerChips()
+    }
+
+    func dismissDeskFill() {
+        showDeskFill = false
+        deskFill = nil
+        PointerChipOverlayController.shared.hide()
+    }
+
+    func refreshPointerChips() {
+        guard let fill = deskFill, showDeskFill else {
+            PointerChipOverlayController.shared.hide()
+            return
+        }
+        PointerChipOverlayController.shared.show(
+            candidates: fill.remaining,
+            around: NSEvent.mouseLocation
+        )
+    }
+
+    func applyDeskFill(saveAs name: String?) async {
+        guard var fill = deskFill else { return }
+        // Allow partial fill: only assigned cells move.
+        let framesList = DeskRecipeAssigner.cellFrames(
+            kind: fill.kind,
+            cellCount: fill.cellCount,
+            workArea: workArea,
+            config: LayoutConfig(gap: gap, padding: .zero, mainRatio: ratio)
+        )
+        var frames: [UInt32: LayoutRect] = [:]
+        for (index, frame) in framesList.enumerated() {
+            if let id = fill.assignment(for: index) {
+                frames[id] = frame
+            }
+        }
+        guard !frames.isEmpty else {
+            lastError = "Assigne au moins une fenêtre"
+            return
+        }
+        do {
+            try await operations.begin(label: "fill \(fill.kind.rawValue)")
+            await publishOperationState()
+            await operations.mark(.applying)
+            await publishOperationState()
+            let report = try ApplyService.applyExplicitFrames(
+                kind: fill.kind,
+                frames: frames,
+                config: LayoutConfig(gap: gap, padding: .zero, mainRatio: ratio)
+            )
+            if report.rolledBack {
+                await operations.finishFailed(detail: report.detail ?? "rolled back")
+                lastError = UserFacingCopy.applyFailure(report.detail ?? "Fill failed")
+            } else {
+                await operations.finishSucceeded()
+                focusedKind = fill.kind
+                lastMessage = "Bureau rempli · \(frames.count) fenêtres"
+                lastError = ""
+                presentUndoToast()
+                if let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let slots: [DeskRecipeSlot] = (0..<fill.cellCount).compactMap { index in
+                        guard let id = fill.assignment(for: index),
+                              let cand = fill.pool.first(where: { $0.windowID == id })
+                        else { return nil }
+                        return DeskRecipeSlot(
+                            cellIndex: index,
+                            ownerName: cand.ownerName,
+                            bundleID: cand.bundleID,
+                            zone: index == 0 ? "main" : "cell-\(index)"
+                        )
+                    }
+                    let recipe = DeskRecipe(
+                        name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                        layout: fill.kind.rawValue,
+                        mainApp: mainApp,
+                        gap: gap,
+                        ratio: ratio,
+                        spaceID: primarySpaceID,
+                        slots: slots
+                    )
+                    saveComposerRecipe(recipe)
+                }
+                dismissDeskFill()
+                refresh(force: true)
+                return
+            }
+            await publishOperationState()
+        } catch {
+            await operations.finishFailed(detail: "\(error)")
+            await publishOperationState()
+            lastError = "\(error)"
+        }
+        _ = fill
+    }
+
+    func presentUndoToast() {
+        undoToastTask?.cancel()
+        undoToastVisible = canUndo
+        undoToastTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            undoToastVisible = false
+        }
+    }
+
+    /// Snapshot the current Space into a named, recallable desk recipe.
+    func saveDeskRecipe(name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            lastError = "Recipe name required"
+            return
+        }
+        let layout = activeKind?.rawValue
+            ?? focusedKind?.rawValue
+            ?? preferredLayoutName
+            ?? "main-left"
+        let catalog = composerAppCatalog
+        let slots: [DeskRecipeSlot] = eligibleOwnerNames.enumerated().map { index, owner in
+            DeskRecipeSlot(
+                cellIndex: index,
+                ownerName: owner,
+                bundleID: catalog.first(where: { $0.name == owner })?.bundleID,
+                zone: index == 0 ? "main" : "cell-\(index)"
+            )
+        }
+        let recipe = DeskRecipe(
+            name: trimmed,
+            layout: layout,
+            mainApp: mainApp,
+            mainBundleID: catalog.first(where: { $0.name == mainApp })?.bundleID,
+            gap: gap,
+            ratio: ratio,
+            spaceID: primarySpaceID,
+            slots: slots
+        )
+        saveComposerRecipe(recipe)
+    }
+
+    func saveComposerRecipe(_ recipe: DeskRecipe) {
+        var copy = recipe
+        copy.name = copy.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !copy.name.isEmpty else {
+            lastError = "Recipe name required"
+            return
+        }
+        copy.slots = copy.normalizedSlots()
+        deskRecipes.upsert(copy)
+        do {
+            try deskRecipes.save()
+            lastMessage = "Saved desk «\(copy.name)»"
+            lastError = ""
+        } catch {
+            lastError = "Couldn’t save desk recipe: \(error)"
+            lastMessage = lastError
+        }
+    }
+
+    func duplicateDeskRecipe(_ recipe: DeskRecipe, as newName: String) {
+        if deskRecipes.duplicate(id: recipe.id, newName: newName) != nil {
+            try? deskRecipes.save()
+            lastMessage = "Duplicated «\(newName)»"
+        }
+    }
+
+    func recallDeskRecipe(_ recipe: DeskRecipe) {
+        if let g = recipe.gap { setGap(g) }
+        if let r = recipe.ratio { setRatio(r) }
+        setMainApp(recipe.mainApp)
+        Task { await recallDeskRecipeAsync(recipe) }
+    }
+
+    func recallDeskRecipeAsync(_ recipe: DeskRecipe) async {
+        lastError = ""
+        let candidates = RunningAppCatalog.candidates(from: eligibleWindows)
+        let assignment = DeskRecipeAssigner.assign(
+            recipe: recipe,
+            windows: candidates,
+            workArea: workArea,
+            config: recipe.layoutConfig
+        )
+        let framePairs: [(UInt32, LayoutRect)] = assignment.assignments.compactMap { cell in
+            guard let id = cell.windowID else { return nil }
+            return (id, cell.frame)
+        }
+        let frames = Dictionary(uniqueKeysWithValues: framePairs)
+
+        if frames.isEmpty {
+            // Fall back to layout-only apply when nothing matched.
+            applyIntent(recipe.intent)
+            lastMessage = "Recalled «\(recipe.name)» (layout only)"
+            return
+        }
+
+        do {
+            try await operations.begin(label: "desk \(recipe.name)")
+            await publishOperationState()
+            let kind = assignment.kind
+            let config = recipe.layoutConfig
+            await operations.mark(.applying)
+            await publishOperationState()
+            let report = try ApplyService.applyExplicitFrames(
+                kind: kind,
+                frames: frames,
+                config: config
+            )
+            if report.rolledBack {
+                await operations.finishFailed(detail: report.detail ?? "rolled back")
+                lastError = UserFacingCopy.applyFailure(report.detail ?? "Desk apply failed")
+                lastMessage = lastError
+            } else {
+                await operations.finishSucceeded()
+                var note = "Recalled «\(recipe.name)»"
+                if !assignment.missingApps.isEmpty {
+                    note += " · missing \(assignment.missingApps.joined(separator: ", "))"
+                }
+                if !assignment.overflow.isEmpty {
+                    note += " · \(assignment.overflow.count) overflow left untiled"
+                }
+                lastMessage = note
+                // Keep daemon policy aligned when the layout supports dynamic tiling.
+                if LayoutRegistry.descriptor(for: kind).supportedPolicies.contains(.dynamic) {
+                    apply(kind)
+                } else {
+                    refresh(force: true)
+                }
+            }
+            await publishOperationState()
+        } catch {
+            lastError = UserFacingCopy.applyFailure("Desk apply failed: \(error)")
+            lastMessage = lastError
+            await operations.finishFailed(detail: "\(error)")
+            await publishOperationState()
+        }
+    }
+
+    func deleteDeskRecipe(_ recipe: DeskRecipe) {
+        deskRecipes.remove(id: recipe.id)
+        try? deskRecipes.save()
+        lastMessage = "Deleted «\(recipe.name)»"
+    }
+
+    var workAreaAspect: Double {
+        guard workArea.height > 0 else { return 16.0 / 10.0 }
+        return max(0.5, workArea.width / workArea.height)
+    }
+
+    var thumbnails: [LayoutThumbnail] {
+        LayoutKind.allCases.map { displayThumbnail(for: $0) }
+    }
+
+    /// Stable visual order matching the selector grid (all 20 layouts, category blocks × 5 cols).
+    var focusOrder: [LayoutKind] {
+        SelectorLayoutMetrics.gridCells().map(\.kind)
+    }
+
+    var orderedKinds: [LayoutKind] { focusOrder }
+    var daemonRunning: Bool { status.running }
+
+    var spaceSummary: String {
+        let winLabel = previewWindowCount == 1 ? "1 window" : "\(previewWindowCount) windows"
+        if let managed = activeManaged {
+            return "\(deskTitle) · \(managed.layout) · \(UserFacingCopy.daemonPolicy(managed.policy)) · \(winLabel)"
+        }
+        return "\(deskTitle) · Off · \(winLabel)"
+    }
+
+    var managedSummary: String { spaceSummary }
+
+    func displayThumbnail(for kind: LayoutKind) -> LayoutThumbnail {
+        if let cached = cachedThumbnails[kind] {
+            return cached
+        }
+        let thumb = LayoutThumbnail.makeForDisplay(
+            kind: kind,
+            windowCount: previewWindowCount,
+            aspectWidthOverHeight: workAreaAspect,
+            mainRatio: ratio
+        )
+        cachedThumbnails[kind] = thumb
+        return thumb
+    }
+
+    func selectorState(for kind: LayoutKind) -> LayoutSelectorState {
+        LayoutAdvisor.selectorState(kind: kind, context: advisorContext)
+    }
+
+    func setGap(_ value: Double) {
+        gap = value
+        UserDefaults.standard.set(value, forKey: Self.gapKey)
+        cachedThumbnails.removeAll()
+        persistCurrentSpaceConfig(preferredLayout: nil)
+    }
+
+    func setRatio(_ value: Double) {
+        ratio = value
+        UserDefaults.standard.set(value, forKey: Self.ratioKey)
+        cachedThumbnails.removeAll()
+        persistCurrentSpaceConfig(preferredLayout: nil)
+    }
+
+    func setGreenButtonMaximizeEnabled(_ enabled: Bool) {
+        greenButtonMaximizeEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.greenButtonKey)
+        GreenButtonInterceptor.shared.setEnabled(enabled)
+        if enabled {
+            if GreenButtonInterceptor.shared.isEnabled {
+                lastMessage = "Green button maximize on"
+                lastError = ""
+            } else {
+                lastError = GreenButtonInterceptor.shared.lastError
+                    ?? "Green button maximize could not start"
+                lastMessage = lastError
+            }
+        } else {
+            lastMessage = "Green button maximize off"
+            lastError = ""
+        }
+    }
+
+    func setWheelThemePreset(_ preset: WheelThemePreset) {
+        wheelThemeSettings.preset = preset
+        WheelThemeStore.save(wheelThemeSettings)
+    }
+
+    func setWheelBackplateOpacity(_ value: Double) {
+        wheelThemeSettings.backplateOpacity = WheelThemeSettings.clampBackplate(value)
+        WheelThemeStore.save(wheelThemeSettings)
+    }
+
+    func setWheelPreviewOpacity(_ value: Double) {
+        wheelThemeSettings.previewOpacity = WheelThemeSettings.clampPreview(value)
+        WheelThemeStore.save(wheelThemeSettings)
+    }
+
+    var resolvedWheelTheme: WheelTheme {
+        WheelThemeStore.resolved(settings: wheelThemeSettings)
+    }
+
+    func setRectangleSnapsEnabled(_ enabled: Bool) {
+        rectangleSnapsEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.snapsKey)
+        lastMessage = enabled
+            ? "Snaps 1 fenêtre ON — ⌃⌥← peut entrer en conflit avec Rectangle"
+            : "Snaps 1 fenêtre OFF — ⌃⌥← repasse (Rectangle / pass-through)"
+    }
+
+    func refreshCompetingWindowManagers() {
+        competingWindowManagers = WindowManagerProbe.detect()
+            .filter(\.running)
+            .map(\.name)
+            .sorted()
+    }
+
+    /// Restore any orphan peek snapshot left by a crash (pre-0.15.2 real moves).
+    func restoreOrphanPeekSnapshotIfNeeded() {
+        guard let store = PeekSnapshotStore.loadIfPresent() else { return }
+        let snap = store.asSnapshot()
+        _ = PeekApply.restore(snapshot: snap)
+        PeekSnapshotStore.clear()
+        lastMessage = "Restauré après coup d’œil interrompu (\(snap.count) fenêtres)"
+    }
+
+    /// Probe AX trust. Pass `prompt: true` once at launch to trigger the system dialog.
+    func checkAccessibility(prompt: Bool = false) {
+        let wasTrusted = accessibilityTrusted
+        let report = AccessibilityTrust.report(prompt: prompt)
+        // Prefer live process trust; fall back to daemon-reported trust after refresh.
+        let daemonTrusted = status.accessibilityTrusted
+        accessibilityTrusted = report.trusted || daemonTrusted
+        if accessibilityTrusted {
+            if lastError.localizedCaseInsensitiveContains("accessibility") {
+                lastError = ""
+            }
+            stopAccessibilityPolling()
+            if !wasTrusted {
+                lastMessage = "Accessibility granted"
+                LayoutWheelController.shared.startMonitor()
+                if greenButtonMaximizeEnabled {
+                    setGreenButtonMaximizeEnabled(true)
+                }
+            }
+        } else {
+            lastError = UserFacingCopy.applyFailure("Accessibility isn’t active for this TileKit build.")
+            startAccessibilityPolling()
+        }
+    }
+
+    func openAccessibilitySettings() {
+        _ = AccessibilityTrust.openSystemSettings()
+        startAccessibilityPolling()
+    }
+
+    /// Quit & relaunch so TCC picks up a freshly enabled Accessibility row.
+    func relaunchForAccessibility() {
+        let url = Bundle.main.bundleURL
+        let config = NSWorkspace.OpenConfiguration()
+        NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            self.stopDaemon()
+            NSApp.terminate(nil)
+        }
+    }
+
+    private func startAccessibilityPolling() {
+        guard accessibilityPollTask == nil else { return }
+        accessibilityPollTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1.5))
+                guard let self else { return }
+                self.checkAccessibility(prompt: false)
+                if self.accessibilityTrusted { break }
+            }
+            self?.accessibilityPollTask = nil
+        }
+    }
+
+    private func stopAccessibilityPolling() {
+        accessibilityPollTask?.cancel()
+        accessibilityPollTask = nil
+    }
+
+    func startSpaceMonitoring() {
+        guard spaceObserver == nil else { return }
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await self?.refreshAsync(force: true)
+            }
+        }
+    }
+
+    func stopSpaceMonitoring() {
+        if let spaceObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver)
+            self.spaceObserver = nil
+        }
+        stopAccessibilityPolling()
+    }
+
+    /// Fire-and-forget refresh (space observer / post-apply). Heavy work runs off MainActor.
+    func refresh(force: Bool = false) {
+        Task { await refreshAsync(force: force) }
+    }
+
+    /// Synchronous path for panel open — needs data before seeding focus.
+    func refreshSync(force: Bool = false) {
+        let now = Date()
+        if !force, now.timeIntervalSince(lastRefreshAt) < refreshInterval {
+            return
+        }
+        guard !refreshInFlight else { return }
+        refreshInFlight = true
+        defer { refreshInFlight = false }
+        lastRefreshAt = now
+
+        let displays = DisplayDiscovery.discover()
+        let work = PreviewService.workAreaCG(from: displays)
+        let spacesReport = SpaceDiscovery.discover()
+        let windowsReport = WindowDiscovery.discover(spaces: spacesReport)
+        let daemonStatus = ServiceController.status()
+        applyRefreshSnapshot(
+            status: daemonStatus,
+            spacesReport: spacesReport,
+            windowsReport: windowsReport,
+            workAreaValue: work
+        )
+    }
+
+    func refreshAsync(force: Bool = false) async {
+        let now = Date()
+        if !force, now.timeIntervalSince(lastRefreshAt) < refreshInterval {
+            return
+        }
+        guard !refreshInFlight else { return }
+        refreshInFlight = true
+        defer { refreshInFlight = false }
+        lastRefreshAt = now
+
+        // NSScreen enumeration stays on MainActor; discovery + IPC leave it.
+        let displays = DisplayDiscovery.discover()
+        let work = PreviewService.workAreaCG(from: displays)
+
+        let snapshot = await Task.detached(priority: .userInitiated) { () -> (
+            DaemonStatusReport,
+            SpacesReport,
+            WindowsReport
+        ) in
+            let spacesReport = SpaceDiscovery.discover()
+            let windowsReport = WindowDiscovery.discover(spaces: spacesReport)
+            let daemonStatus = ServiceController.status()
+            return (daemonStatus, spacesReport, windowsReport)
+        }.value
+
+        applyRefreshSnapshot(
+            status: snapshot.0,
+            spacesReport: snapshot.1,
+            windowsReport: snapshot.2,
+            workAreaValue: work
+        )
+    }
+
+    private func applyRefreshSnapshot(
+        status daemonStatus: DaemonStatusReport,
+        spacesReport: SpacesReport,
+        windowsReport: WindowsReport,
+        workAreaValue: LayoutRect
+    ) {
+        status = daemonStatus
+        spaceNames = SpaceIdentityStore.loadOrEmpty()
+        spaceConfigs = SpaceConfigStore.loadOrEmpty()
+        workArea = workAreaValue
+        currentSpaceIDs = windowsReport.currentSpaceIDs
+        if let sid = primarySpaceID,
+           let space = spacesReport.spaces.first(where: { $0.id == sid })
+        {
+            spaceLabelIndex = space.missionControlIndex
+        } else {
+            spaceLabelIndex = nil
+        }
+
+        let strict = windowsReport.windows.filter {
+            $0.eligibility == .eligible && $0.onCurrentSpace == true
+        }
+        let eligibleOnCurrent = windowsReport.windows.filter {
+            $0.eligibility == .eligible && ($0.onCurrentSpace == true || $0.onCurrentSpace == nil)
+        }
+        let eligible = strict.isEmpty ? eligibleOnCurrent : strict
+        eligibleWindows = eligible
+        previewWindowCount = eligible.count
+        minimumSizes = eligible.map { _ in LayoutSize(width: 280, height: 200) }
+        eligibleOwnerNames = Array(
+            Set(eligible.map(\.ownerName).filter { !$0.isEmpty })
+        ).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+
+        if let managed = activeManaged, managed.windowCount > 0 {
+            previewWindowCount = managed.windowCount
+            if minimumSizes.count != managed.windowCount {
+                minimumSizes = Array(
+                    repeating: LayoutSize(width: 280, height: 200),
+                    count: managed.windowCount
+                )
+            }
+        }
+
+        applyLoadedSpaceConfigIfNeeded()
+        refreshUndoAvailability()
+        cachedThumbnails.removeAll()
+        updateMenuBarIcon()
+    }
+
+    private func applyLoadedSpaceConfigIfNeeded() {
+        guard let sid = primarySpaceID else { return }
+        guard loadedConfigSpaceID != sid else { return }
+        loadedConfigSpaceID = sid
+        guard let cfg = spaceConfigs.config(for: sid) else {
+            mainApp = nil
+            return
+        }
+        if let g = cfg.gap {
+            gap = g
+            UserDefaults.standard.set(g, forKey: Self.gapKey)
+        }
+        if let r = cfg.ratio {
+            ratio = r
+            UserDefaults.standard.set(r, forKey: Self.ratioKey)
+        }
+        mainApp = cfg.mainApp
+        cachedThumbnails.removeAll()
+    }
+
+    private func persistCurrentSpaceConfig(preferredLayout: String?) {
+        guard let sid = primarySpaceID else { return }
+        spaceConfigs.update(
+            spaceID: sid,
+            gap: gap,
+            ratio: ratio,
+            preferredLayout: preferredLayout,
+            mainApp: mainApp,
+            clearMainApp: mainApp == nil
+        )
+        try? spaceConfigs.save()
+    }
+
+    func setMainApp(_ name: String?) {
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        mainApp = (trimmed?.isEmpty == false) ? trimmed : nil
+        persistCurrentSpaceConfig(preferredLayout: activeKind?.rawValue ?? preferredLayoutName)
+        lastMessage = mainApp.map { "Main window: \($0)" } ?? "Main window: frontmost"
+        lastError = ""
+    }
+
+    /// ⌥↑/⌥↓ in the selector — cycle which app gets the large / central pane.
+    /// `nil` = frontmost (tool default).
+    func cycleMainApp(forward: Bool = true) {
+        let next = MainAppCycling.next(
+            current: mainApp,
+            among: eligibleOwnerNames,
+            forward: forward
+        )
+        setMainApp(next)
+        if focusedIntent?.usesPrimaryPane == true {
+            lastMessage = next.map { "App principale: \($0) · Return pour appliquer" }
+                ?? "App principale: frontmost · Return pour appliquer"
+        }
+    }
+
+    var focusedUsesPrimaryPane: Bool {
+        focusedIntent?.usesPrimaryPane == true
+    }
+
+    private var preferredLayoutName: String? {
+        primarySpaceID.flatMap { spaceConfigs.config(for: $0)?.preferredLayout }
+    }
+
+    var mainAppLabel: String {
+        if let mainApp, !mainApp.isEmpty {
+            return "Principale : \(mainApp)"
+        }
+        return "Principale : premier plan"
+    }
+
+    /// Live pin / app / frontmost line for the Current card (0.18).
+    var mainWindowDetailLine: String {
+        MainWindowService.menuLine(MainWindowService.resolve(spaceID: primarySpaceID))
+    }
+
+    /// ⌃⌥M — pin frontmost as main and place (daemon `windowOp`).
+    @MainActor
+    func pinFrontmostAsMain() {
+        let report = WindowOpsService.perform(.main(pinOnly: false), apply: true)
+        if report.ok {
+            lastMessage = "PRINCIPAL · \(report.message)"
+            lastError = ""
+            if let sid = primarySpaceID {
+                let resolved = MainWindowService.resolve(spaceID: sid)
+                if let app = resolved.window?.ownerName {
+                    mainApp = app
+                }
+            }
+            refresh()
+        } else {
+            lastError = report.message
+            lastMessage = ""
+        }
+    }
+
+    func rememberFrontmostForMain(_ app: NSRunningApplication?) {
+        guard let app, app.bundleIdentifier != Bundle.main.bundleIdentifier else {
+            rememberedFrontmostPID = nil
+            return
+        }
+        rememberedFrontmostPID = app.processIdentifier
+    }
+
+    func clearRememberedFrontmost() {
+        rememberedFrontmostPID = nil
+    }
+
+    func prepareSelectorPresentation() {
+        checkAccessibility(prompt: false)
+        refreshSync(force: true)
+        // Always re-seed keyboard focus on open — never reuse a stale selection.
+        if let preferred = primarySpaceID.flatMap({ spaceConfigs.config(for: $0)?.preferredLayout }),
+           let kind = LayoutKind(rawValue: preferred),
+           selectorState(for: kind) != .incompatible
+        {
+            focusedKind = kind
+        } else {
+            focusedKind = suggestedKinds.first ?? activeKind ?? .bsp
+        }
+    }
+
+    private func refreshUndoAvailability() {
+        let history = SpaceUndoHistory.loadOrEmpty()
+        if let sid = primarySpaceID, let tx = history.latest(for: sid) {
+            canUndo = true
+            undoLabel = tx.displayName
+        } else {
+            canUndo = false
+            undoLabel = "Annuler"
+        }
+    }
+
+    private func publishOperationState() async {
+        operationState = await operations.state
+        isBusy = operationState.isBusy
+    }
+
+    func renameCurrentSpace(_ name: String) {
+        guard let sid = primarySpaceID else { return }
+        spaceNames.setName(name, for: sid)
+        try? spaceNames.save()
+        refresh(force: true)
+    }
+
+    private func updateMenuBarIcon() {
+        let state: MenuBarGlyphState
+        switch deskChrome {
+        case .daemonStopped: state = .daemonStopped
+        case .unavailable: state = .unavailable
+        case .unmanaged: state = .unmanaged
+        case .managed(let kind, _): state = .layout(kind)
+        }
+        menuBarIcon = MenuBarGlyphRenderer.image(state: state, windowCount: previewWindowCount)
+    }
+
+    private func snapshotCurrentFrames() -> (spaceIDs: [UInt64], frames: [UInt32: LayoutRect])? {
+        let report = WindowDiscovery.discover()
+        let eligible = report.windows.filter {
+            $0.eligibility == .eligible && ($0.onCurrentSpace == true || $0.onCurrentSpace == nil)
+        }
+        guard !eligible.isEmpty, !currentSpaceIDs.isEmpty else { return nil }
+        let frames = Dictionary(uniqueKeysWithValues: eligible.map {
+            (
+                $0.id,
+                LayoutRect(x: $0.frame.x, y: $0.frame.y, width: $0.frame.width, height: $0.frame.height)
+            )
+        })
+        return (currentSpaceIDs, frames)
+    }
+
+    private func commitUndoTransaction(
+        appliedLayout: String?,
+        spaceIDs: [UInt64],
+        frames: [UInt32: LayoutRect],
+        previousLayout: String?,
+        previousPolicy: String
+    ) {
+        var history = SpaceUndoHistory.loadOrEmpty()
+        try? history.append(
+            UndoTransaction.make(
+                spaceIDs: spaceIDs,
+                previousFrames: frames,
+                appliedLayout: appliedLayout,
+                previousPolicy: previousPolicy,
+                previousLayout: previousLayout,
+                appliedGap: gap,
+                appliedRatio: ratio
+            )
+        )
+        refreshUndoAvailability()
+    }
+
+    func undoLastLayout() {
+        Task { _ = await undoLastLayoutAsync() }
+    }
+
+    @discardableResult
+    func undoLastLayoutAsync() async -> Bool {
+        lastError = ""
+        let spaceID = primarySpaceID
+        do {
+            try await operations.begin(label: "undo")
+            await publishOperationState()
+            if ServiceController.status().running {
+                _ = try? await AsyncIPC.request(.off, timeoutSeconds: 5)
+            }
+            await operations.mark(.applying)
+            await publishOperationState()
+            let report = try ApplyService.undo(spaceID: spaceID, transactionID: nil)
+            await operations.finishSucceeded()
+            await publishOperationState()
+            lastMessage = "Restored \(report.applied.filter(\.success).count) window(s)"
+            lastError = ""
+            await refreshAsync(force: true)
+            return true
+        } catch let error as OperationCoordinatorError where error == .alreadyInFlight {
+            lastError = "Another operation is already running"
+            lastMessage = lastError
+            await publishOperationState()
+            return false
+        } catch {
+            await operations.finishFailed(detail: String(describing: error))
+            await publishOperationState()
+            lastError = UserFacingCopy.applyFailure("Undo failed: \(error)")
+            lastMessage = lastError
+            await refreshAsync(force: true)
+            return false
+        }
+    }
+
+    func moveFocus(dx: Int, dy: Int) {
+        let cells = SelectorLayoutMetrics.gridCells()
+        guard !cells.isEmpty else { return }
+        let current = focusedKind ?? cells[0].kind
+        guard let cell = cells.first(where: { $0.kind == current }) else {
+            focusedKind = cells[0].kind
+            return
+        }
+        let targetRow = cell.row + dy
+        let targetCol = cell.column + dx
+        // Prefer exact (row, col); else nearest cell on the target row; else clamp vertically.
+        if let exact = cells.first(where: { $0.row == targetRow && $0.column == targetCol }) {
+            focusedKind = exact.kind
+            return
+        }
+        let onRow = cells.filter { $0.row == targetRow }
+        if let nearest = onRow.min(by: { abs($0.column - targetCol) < abs($1.column - targetCol) }) {
+            focusedKind = nearest.kind
+            return
+        }
+        let rows = Set(cells.map(\.row))
+        guard let clampedRow = rows.min(by: { abs($0 - targetRow) < abs($1 - targetRow) }) else { return }
+        let fallback = cells.filter { $0.row == clampedRow }
+        if let nearest = fallback.min(by: { abs($0.column - targetCol) < abs($1.column - targetCol) }) {
+            focusedKind = nearest.kind
+        }
+    }
+
+    func focusNext(step: Int) {
+        let kinds = focusOrder
+        guard let current = focusedKind, let index = kinds.firstIndex(of: current) else {
+            focusedKind = kinds.first
+            return
+        }
+        focusedKind = kinds[(index + step + kinds.count) % kinds.count]
+    }
+
+    func applyFocused() {
+        guard let focusedKind else { return }
+        Task { _ = await applyAsync(focusedKind) }
+    }
+
+    func ensureDaemon() {
+        Task { _ = await startDaemonIfNeededAsync() }
+    }
+
+    @discardableResult
+    private func startDaemonIfNeededAsync() async -> Bool {
+        if ServiceController.status().running {
+            lastMessage = "Daemon already running"
+            return true
+        }
+        do {
+            let daemonURL = ServiceController.resolveDaemonURL()
+            let pid = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Int32, Error>) in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    do {
+                        cont.resume(returning: try ServiceController.start(daemonURL: daemonURL))
+                    } catch {
+                        cont.resume(throwing: error)
+                    }
+                }
+            }
+            lastMessage = "Started tilekitd pid=\(pid)"
+            refresh(force: true)
+            return true
+        } catch ServiceControllerError.alreadyRunning(let pid) {
+            lastMessage = "Already running pid=\(pid)"
+            return true
+        } catch {
+            lastError = "Start failed: \(error)"
+            lastMessage = lastError
+            return false
+        }
+    }
+
+    func stopDaemon() {
+        Task {
+            lastError = ""
+            do {
+                try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        do {
+                            try ServiceController.stop()
+                            cont.resume()
+                        } catch {
+                            cont.resume(throwing: error)
+                        }
+                    }
+                }
+                lastMessage = "Daemon stopped"
+            } catch ServiceControllerError.notRunning {
+                lastMessage = "Daemon was not running"
+            } catch {
+                lastError = "Stop failed: \(error)"
+                lastMessage = lastError
+            }
+            refresh(force: true)
+        }
+    }
+
+    /// Fire-and-forget apply for menu actions that ignore the Bool result.
+    func apply(_ kind: LayoutKind) {
+        Task { _ = await applyAsync(kind) }
+    }
+
+    @discardableResult
+    func applyAsync(_ kind: LayoutKind) async -> Bool {
+        lastError = ""
+        let evaluation = LayoutAdvisor.evaluate(kind: kind, context: advisorContext)
+        if !evaluation.isCompatible, LayoutRegistry.descriptor(for: kind).mutatesWindows {
+            lastError = UserFacingCopy.applyFailure("Incompatible: \(evaluation.reasons.joined(separator: "; "))")
+            lastMessage = lastError
+            return false
+        }
+
+        let descriptor = LayoutRegistry.descriptor(for: kind)
+        let gapValue = gap
+        let ratioValue = ratio
+        let previousLayout = activeKind?.rawValue
+        let previousPolicy = activePolicy
+        let preSnapshot = snapshotCurrentFrames()
+        let request: DaemonRequest
+        if kind == .unmanaged || !descriptor.supportedPolicies.contains(.dynamic) {
+            request = .off
+        } else {
+            request = .applyDynamic(
+                kind: kind.rawValue,
+                gap: descriptor.parameters.contains(.gap) ? gapValue : nil,
+                ratio: descriptor.parameters.contains(.ratio) ? ratioValue : nil,
+                mainApp: mainApp,
+                frontmostPID: rememberedFrontmostPID
+            )
+        }
+
+        do {
+            try await operations.begin(label: "apply \(kind.rawValue)")
+            await publishOperationState()
+            if !ServiceController.status().running {
+                let started = await startDaemonIfNeededAsync()
+                guard started else {
+                    await operations.finishFailed(detail: "daemon not running")
+                    await publishOperationState()
+                    lastError = UserFacingCopy.applyFailure("Cannot apply — daemon not running")
+                    lastMessage = lastError
+                    return false
+                }
+            }
+            await operations.mark(.applying)
+            await publishOperationState()
+            let response = try await operations.awaitTimed {
+                try await AsyncIPC.request(request, timeoutSeconds: 5)
+            }
+            await operations.mark(.verifying)
+            await publishOperationState()
+            if response.ok {
+                await operations.finishSucceeded()
+                await publishOperationState()
+                if let preSnapshot {
+                    commitUndoTransaction(
+                        appliedLayout: kind.rawValue,
+                        spaceIDs: preSnapshot.spaceIDs,
+                        frames: preSnapshot.frames,
+                        previousLayout: previousLayout,
+                        previousPolicy: previousPolicy
+                    )
+                }
+                persistCurrentSpaceConfig(preferredLayout: kind.rawValue)
+                lastMessage = response.message
+                lastError = ""
+                focusedKind = kind
+                await refreshAsync(force: true)
+                presentUndoToast()
+                return true
+            }
+            await operations.finishFailed(detail: response.message)
+            await publishOperationState()
+            lastError = UserFacingCopy.applyFailure("Apply failed: \(response.message)")
+            lastMessage = lastError
+            refresh(force: true)
+            return false
+        } catch let error as OperationCoordinatorError where error == .alreadyInFlight {
+            lastError = "Another layout operation is already running"
+            lastMessage = lastError
+            await publishOperationState()
+            return false
+        } catch let error as OperationCoordinatorError where error == .timedOut {
+            await operations.finishFailed(detail: "timed out")
+            await publishOperationState()
+            lastError = UserFacingCopy.applyFailure("Apply failed: timed out")
+            lastMessage = lastError
+            refresh(force: true)
+            return false
+        } catch {
+            await operations.finishFailed(detail: String(describing: error))
+            await publishOperationState()
+            lastError = UserFacingCopy.applyFailure("Apply failed: \(error)")
+            lastMessage = lastError
+            refresh(force: true)
+            return false
+        }
+    }
+
+    func off(all: Bool) {
+        Task {
+            lastError = ""
+            do {
+                try await operations.begin(label: all ? "off-all" : "off")
+                await publishOperationState()
+                await operations.mark(.applying)
+                await publishOperationState()
+                let response = try await operations.awaitTimed {
+                    try await AsyncIPC.request(all ? .offAll : .off, timeoutSeconds: 5)
+                }
+                if response.ok {
+                    await operations.finishSucceeded()
+                    lastMessage = response.message
+                } else {
+                    await operations.finishFailed(detail: response.message)
+                    lastError = UserFacingCopy.applyFailure("Off failed: \(response.message)")
+                    lastMessage = lastError
+                }
+                await publishOperationState()
+            } catch let error as OperationCoordinatorError where error == .alreadyInFlight {
+                lastError = "Another operation is already running"
+                lastMessage = lastError
+            } catch {
+                await operations.finishFailed(detail: String(describing: error))
+                await publishOperationState()
+                lastError = UserFacingCopy.applyFailure("Off failed: \(error)")
+                lastMessage = lastError
+            }
+            refresh(force: true)
+        }
+    }
+
+    func copyCommand(for kind: LayoutKind) {
+        var command = LayoutRegistry.cliCommand(
+            kind: kind,
+            policy: kind == .unmanaged ? .unmanaged : .dynamic,
+            gap: gap,
+            ratio: ratio
+        )
+        if let mainApp, !mainApp.isEmpty {
+            command += " --main \(shellQuote(mainApp))"
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(command, forType: .string)
+        lastMessage = "Copied: \(command)"
+    }
+
+    private func shellQuote(_ value: String) -> String {
+        if value.contains(" ") || value.contains("'") {
+            let escaped = value.replacingOccurrences(of: "'", with: "'\\''")
+            return "'\(escaped)'"
+        }
+        return value
+    }
+}

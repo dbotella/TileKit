@@ -4,9 +4,10 @@ import CoreGraphics
 import Foundation
 import TileKit
 
-/// ⌃⌥ wheel arming + expert marking.
-/// Consumes keys **only** while `holding` / `expert`.
-/// Rectangle-style snaps are **opt-in** (`rectangleSnapsEnabled`); when off,
+/// Shared ⌃⌥(+⇧) hold: kind locked at arm / expert time (profile + Shift + optional Option side).
+/// Shift after lock never switches wheels; releasing Shift first never applies.
+/// Consumes keys **only** while a wheel is `holding` / `expert`.
+/// Positioning snaps are **opt-in** (per-action `PlacementBindingStore`); when off,
 /// ⌃⌥← etc. contaminate arming and pass through (0.12.3 / 0.15.2 freeze).
 final class ModifierHoldMonitor: @unchecked Sendable {
     static let shared = ModifierHoldMonitor()
@@ -18,7 +19,7 @@ final class ModifierHoldMonitor: @unchecked Sendable {
     var onExpertApply: ((LayoutWheelSector) -> Void)?
     var onEscape: (() -> Void)?
     var onCycle: (() -> Void)?
-    /// Shift+scroll while holding — browse undo history (forward = older).
+    /// Shift+scroll while holding paving — browse undo history (forward = older).
     var onHistory: ((Bool) -> Void)?
     var onRefine: (() -> Void)?
     var onCycleMain: ((Bool) -> Void)?
@@ -37,12 +38,24 @@ final class ModifierHoldMonitor: @unchecked Sendable {
     /// Pointer dwell in a screen corner while dragging → open corner-anchored wheel.
     var onCornerDragDwell: (() -> Void)?
 
+    // Placement wheel (locked kind == .placement)
+    var onPlacementHoldBegan: (() -> Void)?
+    var onPlacementHoldMoved: ((NSPoint) -> Void)?
+    var onPlacementHoldEnded: (() -> Void)?
+    var onPlacementExpertApply: ((PlacementWheelSlot) -> Void)?
+    var onPlacementCycle: (() -> Void)?
+    var onPlacementEscape: (() -> Void)?
+
     private var tap: CFMachPort?
     private var mouseButtonDown = false
     private var cornerDwellWork: DispatchWorkItem?
     private var cornerDwellArmed = false
     private var runLoopSource: CFRunLoopSource?
     private var arming = ModifierHoldArming()
+    private var kindLock = WheelKindLock()
+    private var lastChordFlags: UInt64 = 0
+    private var lastPointerDx: Double = 0
+    private var lastPointerDy: Double = 0
     private let holdDelay: TimeInterval = 0.40
     private let expertThreshold: CGFloat = 40
     private var delayWork: DispatchWorkItem?
@@ -62,10 +75,25 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         return arming.phase
     }
 
+    private var lockedKind: WheelChordKind? {
+        lock.lock()
+        defer { lock.unlock() }
+        return kindLock.kind
+    }
+
     private var shouldConsume: Bool {
         lock.lock()
         defer { lock.unlock() }
         return arming.shouldConsumeKeys
+    }
+
+    private var gestureActive: Bool {
+        let p = phase
+        return p == .armed || p == .holding || p == .expert
+    }
+
+    private var isPlacementHolding: Bool {
+        lockedKind == .placement && (phase == .holding || phase == .expert)
     }
 
     func start() {
@@ -76,16 +104,18 @@ final class ModifierHoldMonitor: @unchecked Sendable {
             return
         }
         // No mouseMoved in the tap — every pixel would risk tap timeouts and typing glitches.
-        let mask =
-            (1 << CGEventType.flagsChanged.rawValue)
-            | (1 << CGEventType.keyDown.rawValue)
-            | (1 << CGEventType.keyUp.rawValue)
-            | (1 << CGEventType.scrollWheel.rawValue)
-            | (1 << CGEventType.leftMouseDown.rawValue)
-            | (1 << CGEventType.leftMouseUp.rawValue)
-            | (1 << CGEventType.leftMouseDragged.rawValue)
-            | (1 << CGEventType.rightMouseDown.rawValue)
-            | (1 << CGEventType.otherMouseDown.rawValue)
+        // Split shifts for Swift 6.1 type-checker (Intel CI); one giant `|` expression times out there.
+        func bit(_ type: CGEventType) -> CGEventMask { 1 << type.rawValue }
+        let mask: CGEventMask =
+            bit(.flagsChanged)
+            | bit(.keyDown)
+            | bit(.keyUp)
+            | bit(.scrollWheel)
+            | bit(.leftMouseDown)
+            | bit(.leftMouseUp)
+            | bit(.leftMouseDragged)
+            | bit(.rightMouseDown)
+            | bit(.otherMouseDown)
 
         let callback: CGEventTapCallBack = { _, type, event, userInfo in
             guard let userInfo else { return Unmanaged.passUnretained(event) }
@@ -137,8 +167,11 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         cornerDwellWork = nil
         cornerDwellArmed = false
         swallowedKeyDowns.removeAll()
+        delayWork?.cancel()
+        delayWork = nil
         lock.lock()
         arming = ModifierHoldArming()
+        kindLock.reset()
         lock.unlock()
         isEnabled = false
     }
@@ -160,21 +193,25 @@ final class ModifierHoldMonitor: @unchecked Sendable {
 
         switch type {
         case .flagsChanged:
-            let flags = event.flags
-            let combo = flags.contains(.maskControl) && flags.contains(.maskAlternate)
-            let clean = combo && !flags.contains(.maskCommand)
-            if clean {
+            lastChordFlags = event.flags.rawValue
+            let input = WheelChordInput.from(flags: event.flags)
+            let context = WheelChordContext.fromSettings()
+            let base = WheelChordClassifier.baseChordActive(input)
+            let anyWheel = context.pavingEnabled || context.placementEnabled
+
+            // Shift alone must not end or apply — only loss of ⌃/⌥ (or Hyper ⌘) does.
+            if base, anyWheel {
                 holdOrigin = NSEvent.mouseLocation
                 startPointerMonitor()
-            }
-            applyEffect(performModifiers(active: clean))
-            if !clean {
+                applyEffect(performModifiers(active: true))
+            } else if gestureActive {
+                applyEffect(performModifiers(active: false))
                 holdOrigin = nil
-                // Keep pointer monitor while HUD/expert still owns the gesture.
-                if phase == .idle || phase == .suppressed {
-                    stopPointerMonitor()
-                    swallowedKeyDowns.removeAll()
-                }
+            }
+
+            if !gestureActive, phase == .idle || phase == .suppressed {
+                stopPointerMonitor()
+                swallowedKeyDowns.removeAll()
             }
             return false
 
@@ -183,7 +220,6 @@ final class ModifierHoldMonitor: @unchecked Sendable {
 
         case .keyUp:
             let keycode = Int(event.getIntegerValueField(.keyboardEventKeycode))
-            // Symmetry: only swallow keyUp if we swallowed the matching keyDown.
             guard swallowedKeyDowns.contains(keycode) else { return false }
             swallowedKeyDowns.remove(keycode)
             if keycode == kVK_ANSI_P || keycode == kVK_ANSI_Grave {
@@ -230,28 +266,35 @@ final class ModifierHoldMonitor: @unchecked Sendable {
             return false
 
         case .rightMouseDown, .otherMouseDown:
-            guard phase == .holding else { return false }
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.onCancelClick?()
-                self.applyEffect(self.performKey(.panelChord))
+            if phase == .holding {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.onCancelClick?()
+                    self.applyEffect(self.performKey(.panelChord))
+                }
+                return true
             }
-            return true
+            return false
 
         case .scrollWheel:
-            guard phase == .holding else { return false }
-            let shift = event.flags.contains(.maskShift)
-            let delta = event.getDoubleValueField(.scrollWheelEventDeltaAxis1)
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                if shift {
-                    // Positive delta = scroll up → older history.
-                    self.onHistory?(delta > 0)
-                } else {
-                    self.onCycle?()
+            if phase == .holding, lockedKind == .paving {
+                let shift = event.flags.contains(.maskShift)
+                let delta = event.getDoubleValueField(.scrollWheelEventDeltaAxis1)
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    if shift {
+                        self.onHistory?(delta > 0)
+                    } else {
+                        self.onCycle?()
+                    }
                 }
+                return true
             }
-            return true
+            if phase == .holding, lockedKind == .placement {
+                DispatchQueue.main.async { [weak self] in self?.onPlacementCycle?() }
+                return true
+            }
+            return false
 
         default:
             return false
@@ -260,17 +303,24 @@ final class ModifierHoldMonitor: @unchecked Sendable {
 
     private func handleMouseMoved() {
         let point = NSEvent.mouseLocation
-        let current = phase
-        if current == .holding {
+        if phase == .holding {
             DispatchQueue.main.async { [weak self] in
-                self?.onHoldMoved?(point)
+                guard let self else { return }
+                if self.lockedKind == .placement {
+                    self.onPlacementHoldMoved?(point)
+                } else {
+                    self.onHoldMoved?(point)
+                }
             }
             return
         }
-        guard current == .armed || current == .expert, let origin = holdOrigin else { return }
-        let dx = Double(point.x - origin.x)
-        let dy = Double(origin.y - point.y) // AppKit Y up → session down+
-        applyEffect(performPointer(dx: dx, dy: dy))
+        if phase == .armed || phase == .expert, let origin = holdOrigin {
+            let dx = Double(point.x - origin.x)
+            let dy = Double(origin.y - point.y)
+            lastPointerDx = dx
+            lastPointerDy = dy
+            applyEffect(performPointer(dx: dx, dy: dy))
+        }
     }
 
     private func handleCornerDragDwell() {
@@ -279,6 +329,8 @@ final class ModifierHoldMonitor: @unchecked Sendable {
             cornerDwellWork = nil
             return
         }
+        // Corner drag is paving-only.
+        guard WheelHoldSettings.isEnabled() else { return }
         let point = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(point, $0.frame, false) }
             ?? NSScreen.main
@@ -308,14 +360,16 @@ final class ModifierHoldMonitor: @unchecked Sendable {
             shift: event.flags.contains(.maskShift),
             command: event.flags.contains(.maskCommand)
         )
-        // Hard rule: Option typing (pipe, @, brackets on AZERTY) always passes.
         if flags.isOptionTyping {
             return false
         }
 
+        lastChordFlags = event.flags.rawValue
         let chord = flags.isWheelChord
-        let snapsOn = UserDefaults.standard.bool(forKey: RectangleSnap.enabledDefaultsKey)
         let snapAction = RectangleSnap.action(keycode: keycode)
+        let placementEnabled = snapAction.map {
+            PlacementBindingStore.isEnabled(PlacementAction.from(snap: $0))
+        } ?? false
         let policyPhase: KeyboardConsumePolicy.Phase = {
             switch phase {
             case .idle: return .idle
@@ -332,18 +386,38 @@ final class ModifierHoldMonitor: @unchecked Sendable {
             return false
         }
 
-        // ⌃⌥M = main pin (product binding). Maximize snap moved to Z.
         if chord, keycode == kVK_ANSI_M, phase != .holding, phase != .expert {
             DispatchQueue.main.async { [weak self] in self?.onMainPin?() }
             swallowedKeyDowns.insert(keycode)
             return true
         }
 
-        if snapsOn, chord, !shouldConsume, let action = snapAction {
+        if placementEnabled, chord, !shouldConsume, let action = snapAction {
             applyEffect(performKey(.foreignShortcut))
             DispatchQueue.main.async { [weak self] in self?.onRectangleSnap?(action) }
             swallowedKeyDowns.insert(keycode)
             return true
+        }
+
+        // Placement wheel owns R / Esc / arrows while locked to placement.
+        if isPlacementHolding {
+            if keycode == kVK_Escape {
+                applyEffect(performKey(.panelChord))
+                swallowedKeyDowns.insert(keycode)
+                return true
+            }
+            if keycode == kVK_ANSI_R {
+                DispatchQueue.main.async { [weak self] in self?.onPlacementCycle?() }
+                swallowedKeyDowns.insert(keycode)
+                return true
+            }
+            if let slot = Self.placementSlot(forArrow: keycode) {
+                DispatchQueue.main.async {
+                    PlacementWheelController.shared.selectSlot(slot)
+                }
+                swallowedKeyDowns.insert(keycode)
+                return true
+            }
         }
 
         if !chord && phase != .holding && phase != .expert {
@@ -353,7 +427,6 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         let kind = Self.keyKind(keycode)
         let owned = Self.isWheelOwnedKey(keycode)
 
-        // Before the wheel owns the gesture: contaminate or expert-commit only.
         if !shouldConsume {
             switch kind {
             case .expertSector(let sector):
@@ -376,12 +449,11 @@ final class ModifierHoldMonitor: @unchecked Sendable {
             flags: flags,
             phase: policyPhase,
             isWheelOwnedKey: owned,
-            snapsEnabled: snapsOn,
+            snapsEnabled: placementEnabled,
             isSnapKey: snapAction != nil,
             interceptionSuspended: InputInterceptionSettings.isSuspended
         )
 
-        // Holding or expert — TileKit owns matching keys.
         switch kind {
         case .panelChord:
             applyEffect(performKey(.panelChord))
@@ -392,14 +464,16 @@ final class ModifierHoldMonitor: @unchecked Sendable {
                 if mayConsume { swallowedKeyDowns.insert(keycode) }
                 return mayConsume
             }
-            DispatchQueue.main.async { [weak self] in
-                guard let self, self.phase == .holding else { return }
-                self.onSelectSector?(sector)
+            if lockedKind == .paving {
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.phase == .holding else { return }
+                    self.onSelectSector?(sector)
+                }
             }
             if mayConsume { swallowedKeyDowns.insert(keycode) }
             return mayConsume
         case .foreignShortcut:
-            if phase == .holding, let sector = Self.sector(forArrow: keycode) {
+            if phase == .holding, lockedKind == .paving, let sector = Self.sector(forArrow: keycode) {
                 DispatchQueue.main.async { [weak self] in
                     guard let self, self.phase == .holding else { return }
                     self.onSelectSector?(sector)
@@ -432,7 +506,7 @@ final class ModifierHoldMonitor: @unchecked Sendable {
     }
 
     private func handleWheelControl(keycode: Int, shift: Bool) -> Bool {
-        guard phase == .holding else { return false }
+        guard phase == .holding, lockedKind == .paving else { return false }
         switch keycode {
         case kVK_Escape:
             applyEffect(performKey(.panelChord))
@@ -499,6 +573,22 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         return arming.delayElapsed()
     }
 
+    private func lockKindFromCurrentFlags() -> WheelChordKind? {
+        lock.lock()
+        defer { lock.unlock() }
+        let candidate = WheelChordClassifier.kind(
+            rawFlags: lastChordFlags,
+            context: .fromSettings()
+        )
+        return kindLock.resolve(candidate)
+    }
+
+    private func resetKindLock() {
+        lock.lock()
+        kindLock.reset()
+        lock.unlock()
+    }
+
     private func applyEffect(_ effect: ModifierHoldArming.Effect) {
         switch effect {
         case .none:
@@ -514,32 +604,75 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         case .cancelScheduled:
             delayWork?.cancel()
             delayWork = nil
+            resetKindLock()
         case .commitExpert:
             delayWork?.cancel()
             delayWork = nil
             startPointerMonitor()
+            _ = lockKindFromCurrentFlags()
         case .beginHold:
             delayWork = nil
             startPointerMonitor()
-            DispatchQueue.main.async { [weak self] in self?.onHoldBegan?() }
+            let kind = lockKindFromCurrentFlags()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                switch kind {
+                case .placement:
+                    self.onPlacementHoldBegan?()
+                case .paving:
+                    self.onHoldBegan?()
+                case nil:
+                    self.applyEffect(self.performKey(.panelChord))
+                }
+            }
         case .cancelHold:
             delayWork?.cancel()
             delayWork = nil
             stopPointerMonitor()
             swallowedKeyDowns.removeAll()
-            DispatchQueue.main.async { [weak self] in self?.onEscape?() }
+            let kind = lockedKind
+            resetKindLock()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if kind == .placement {
+                    self.onPlacementEscape?()
+                } else {
+                    self.onEscape?()
+                }
+            }
         case .endApply:
             delayWork?.cancel()
             delayWork = nil
             stopPointerMonitor()
             swallowedKeyDowns.removeAll()
-            DispatchQueue.main.async { [weak self] in self?.onHoldEnded?() }
+            let kind = lockedKind
+            resetKindLock()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if kind == .placement {
+                    self.onPlacementHoldEnded?()
+                } else {
+                    self.onHoldEnded?()
+                }
+            }
         case .endExpertApply(let sector):
             delayWork?.cancel()
             delayWork = nil
             stopPointerMonitor()
             swallowedKeyDowns.removeAll()
-            DispatchQueue.main.async { [weak self] in self?.onExpertApply?(sector) }
+            let kind = lockKindFromCurrentFlags() ?? lockedKind
+            let dx = lastPointerDx
+            let dy = lastPointerDy
+            resetKindLock()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if kind == .placement {
+                    let slot = PlacementWheelSession.slot(dx: dx, dy: dy)
+                    self.onPlacementExpertApply?(slot)
+                } else {
+                    self.onExpertApply?(sector)
+                }
+            }
         }
     }
 
@@ -565,7 +698,7 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         case .expertSector, .wheelControl:
             return true
         case .foreignShortcut:
-            return true // arrows swallowed only while consuming (holding)
+            return true
         case .panelChord, .other:
             return false
         }
@@ -577,6 +710,17 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         case kVK_RightArrow: return .right
         case kVK_UpArrow: return .top
         case kVK_DownArrow: return .bottom
+        default: return nil
+        }
+    }
+
+    private static func placementSlot(forArrow keycode: Int) -> PlacementWheelSlot? {
+        switch keycode {
+        case kVK_LeftArrow: return .left
+        case kVK_RightArrow: return .right
+        case kVK_UpArrow: return .top
+        case kVK_DownArrow: return .bottom
+        case kVK_Space: return .center
         default: return nil
         }
     }

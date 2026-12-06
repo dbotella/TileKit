@@ -33,7 +33,9 @@ public final class DynamicTilingRuntime: @unchecked Sendable {
     public init(dryRun: Bool = false) {
         self.dryRun = dryRun
         self.coalescer = EventCoalescer { [weak self] in
-            DispatchQueue.main.async {
+            // Weak → main → weak again: Swift 6.1 on Intel rejects sending `self`
+            // into a main-actor closure from the coalescer callback.
+            DispatchQueue.main.async { [weak self] in
                 self?.reconcileAllUnlocked()
             }
         }

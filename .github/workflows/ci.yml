@@ -19,10 +19,16 @@ jobs:
           - name: macos-arm64
             runs-on: [self-hosted, macOS, ARM64]
             arch: arm64
-          # Same machine — osx-x64 runner under Rosetta
+            run_tests: true
+            prefix: ""
+          # Same machine — osx-x64 runner under Rosetta.
+          # Xcode's swiftpm-*-helper binaries are arm64-only on this host, so we
+          # compile for x86_64 but skip `swift test` here.
           - name: macos-x86_64
             runs-on: [self-hosted, macOS, X64]
             arch: x86_64
+            run_tests: false
+            prefix: "arch -x86_64"
     steps:
       - uses: actions/checkout@v4
 
@@ -30,10 +36,12 @@ jobs:
         run: |
           uname -m
           echo "matrix.arch=${{ matrix.arch }}"
-          swift --version
+          ${{ matrix.prefix }} uname -m
+          ${{ matrix.prefix }} swift --version
 
       - name: Build
-        run: swift build --arch ${{ matrix.arch }}
+        run: ${{ matrix.prefix }} swift build --arch ${{ matrix.arch }}
 
       - name: Test
-        run: swift test --arch ${{ matrix.arch }}
+        if: matrix.run_tests
+        run: ${{ matrix.prefix }} swift test --arch ${{ matrix.arch }}

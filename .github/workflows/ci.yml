@@ -15,33 +15,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Mac Studio — native Apple Silicon self-hosted
+          # Mac Studio — native Apple Silicon
           - name: macos-arm64
             runs-on: [self-hosted, macOS, ARM64]
-            arch: arm64
-            run_tests: true
-            prefix: ""
-          # Same machine — osx-x64 runner under Rosetta.
-          # Xcode's swiftpm-*-helper binaries are arm64-only on this host, so we
-          # compile for x86_64 but skip `swift test` here.
+          # Intel Mac (macbook-lab) — native x86_64
           - name: macos-x86_64
             runs-on: [self-hosted, macOS, X64]
-            arch: x86_64
-            run_tests: false
-            prefix: "arch -x86_64"
     steps:
       - uses: actions/checkout@v4
 
       - name: Show Swift / arch
         run: |
           uname -m
-          echo "matrix.arch=${{ matrix.arch }}"
-          ${{ matrix.prefix }} uname -m
-          ${{ matrix.prefix }} swift --version
+          swift --version
 
       - name: Build
-        run: ${{ matrix.prefix }} swift build --arch ${{ matrix.arch }}
+        run: swift build
 
       - name: Test
-        if: matrix.run_tests
-        run: ${{ matrix.prefix }} swift test --arch ${{ matrix.arch }}
+        run: swift test

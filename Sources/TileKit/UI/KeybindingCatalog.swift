@@ -10,20 +10,20 @@ public enum KeybindingContext: String, Sendable, Equatable, CaseIterable, Identi
 
     public var title: String {
         switch self {
-        case .global: return "Toujours"
-        case .wheel: return "Roue (maintenir ⌃⌥)"
-        case .selector: return "Grille (⌃⌥T)"
-        case .app: return "Application"
+        case .global: return L10n.t(.kbCtxGlobal)
+        case .wheel: return L10n.t(.kbCtxWheel)
+        case .selector: return L10n.t(.kbCtxSelector)
+        case .app: return L10n.t(.kbCtxApp)
         }
     }
 
     /// Short label for Settings filter chips.
     public var shortTitle: String {
         switch self {
-        case .global: return "Globaux"
-        case .wheel: return "Roue"
-        case .selector: return "Grille"
-        case .app: return "App"
+        case .global: return L10n.t(.kbShortGlobal)
+        case .wheel: return L10n.t(.kbShortWheel)
+        case .selector: return L10n.t(.kbShortSelector)
+        case .app: return L10n.t(.kbShortApp)
         }
     }
 
@@ -48,11 +48,11 @@ public enum KeybindingCategory: String, Sendable, Equatable, CaseIterable, Ident
 
     public var title: String {
         switch self {
-        case .placement: return "Placement"
-        case .organization: return "Organisation"
-        case .wheel: return "Roue"
-        case .navigation: return "Navigation"
-        case .application: return "Application"
+        case .placement: return L10n.t(.kbCatPlacement)
+        case .organization: return L10n.t(.kbCatOrganization)
+        case .wheel: return L10n.t(.kbCatWheel)
+        case .navigation: return L10n.t(.kbCatNavigation)
+        case .application: return L10n.t(.kbCatApplication)
         }
     }
 }
@@ -83,7 +83,7 @@ public struct KeybindingEntry: Identifiable, Equatable, Sendable {
     }
 
     public var scopeLabel: String {
-        context.isContextual ? "Contextuel" : "Global"
+        context.isContextual ? L10n.t(.kbScopeContextual) : L10n.t(.kbScopeGlobal)
     }
 }
 
@@ -112,273 +112,62 @@ public struct KeybindingCategoryGroup: Equatable, Sendable, Identifiable {
 /// Single source of truth for every discoverable TileKit shortcut.
 public enum KeybindingCatalog {
     public static func entries(chrome: WheelKeyChrome = .azerty) -> [KeybindingEntry] {
-        [
-            // Global
+        func entry(
+            _ id: String,
+            _ context: KeybindingContext,
+            _ category: KeybindingCategory,
+            _ keys: [String]
+        ) -> KeybindingEntry {
             KeybindingEntry(
-                id: "global.wheel",
-                context: .global,
-                category: .organization,
-                keys: ["⌃⌥"],
-                action: "Maintenir (~0,4 s) → roue ; ou flick / \(chrome.homeRow) → apply expert"
-            ),
-            KeybindingEntry(
-                id: "global.grid",
-                context: .global,
-                category: .organization,
-                keys: ["⌃⌥", "T"],
-                action: "Grille complète (n’ouvre pas la roue)"
-            ),
-            KeybindingEntry(
-                id: "global.passthrough",
-                context: .global,
-                category: .placement,
-                keys: ["⌃⌥", "←→↑↓"],
-                action: "Pass-through (Rectangle…) tant que la roue n’est pas affichée — défaut 0.15.2"
-            ),
-            KeybindingEntry(
-                id: "global.rectOptIn",
-                context: .global,
-                category: .placement,
-                keys: ["Réglages"],
-                action: "Snaps 1 fenêtre opt-in : ←→↑↓ · Z · C · U/I/J/K · E/F/G (jamais ⏎ ni 1–3 ; M = principale)"
-            ),
-            KeybindingEntry(
-                id: "global.mainPin",
-                context: .global,
-                category: .placement,
-                keys: ["⌃⌥", "M"],
-                action: "Épingler la fenêtre au premier plan comme principale (pin + place)"
-            ),
-            KeybindingEntry(
-                id: "global.cornerDrag",
-                context: .global,
-                category: .organization,
-                keys: ["Glisser → coin"],
-                action: "Maintenir ~0,35 s dans un coin → roue ancrée"
-            ),
+                id: id,
+                context: context,
+                category: category,
+                keys: keys,
+                action: L10n.keybindingAction(id, chrome: chrome)
+            )
+        }
 
-            // Wheel
-            KeybindingEntry(
-                id: "wheel.grid",
-                context: .wheel,
-                category: .wheel,
-                keys: [chrome.up],
-                action: "Organisation Grille (pétale / expert)"
-            ),
-            KeybindingEntry(
-                id: "wheel.main",
-                context: .wheel,
-                category: .wheel,
-                keys: [chrome.left],
-                action: "Organisation Principal (pétale gauche — pas l’app)"
-            ),
-            KeybindingEntry(
-                id: "wheel.bsp",
-                context: .wheel,
-                category: .wheel,
-                keys: [chrome.down],
-                action: "Organisation BSP (pétale / expert)"
-            ),
-            KeybindingEntry(
-                id: "wheel.equal",
-                context: .wheel,
-                category: .wheel,
-                keys: [chrome.right],
-                action: "Organisation Égal (pétale / expert)"
-            ),
-            KeybindingEntry(
-                id: "wheel.suggest",
-                context: .wheel,
-                category: .wheel,
-                keys: ["Espace"],
-                action: "Suggestion (centre)"
-            ),
-            KeybindingEntry(
-                id: "wheel.tab",
-                context: .wheel,
-                category: .wheel,
-                keys: ["Tab"],
-                action: "Changer l’app principale (seul binding app)"
-            ),
-            KeybindingEntry(
-                id: "wheel.refine",
-                context: .wheel,
-                category: .wheel,
-                keys: ["R"],
-                action: "Affiner (bord / axes / suggestion)"
-            ),
-            KeybindingEntry(
-                id: "wheel.scroll",
-                context: .wheel,
-                category: .wheel,
-                keys: ["Molette"],
-                action: "Cycle proportion"
-            ),
-            KeybindingEntry(
-                id: "wheel.history",
-                context: .wheel,
-                category: .wheel,
-                keys: ["⇧", "Molette"],
-                action: "Parcourir l’historique du Space (⏎ restaure)"
-            ),
-            KeybindingEntry(
-                id: "wheel.peek",
-                context: .wheel,
-                category: .wheel,
-                keys: ["P", "ou", "`"],
-                action: "Coup d’œil — aperçu overlay seulement (pas de déplacement AX)"
-            ),
-            KeybindingEntry(
-                id: "wheel.sketch",
-                context: .wheel,
-                category: .wheel,
-                keys: ["X"],
-                action: "Dessiner — coupes BSP successives sur le mini-bureau"
-            ),
-            KeybindingEntry(
-                id: "wheel.corner",
-                context: .wheel,
-                category: .wheel,
-                keys: ["Coin d’écran"],
-                action: "Ouvrir la roue avec le pointeur dans un coin → HUD ancrée"
-            ),
-            KeybindingEntry(
-                id: "wheel.apply",
-                context: .wheel,
-                category: .navigation,
-                keys: ["⏎", "ou relâcher ⌃⌥"],
-                action: "Appliquer"
-            ),
-            KeybindingEntry(
-                id: "wheel.cancel",
-                context: .wheel,
-                category: .navigation,
-                keys: ["Esc", "ou clic"],
-                action: "Annuler"
-            ),
+        return [
+            entry("global.wheel", .global, .organization, ["⌃⌥"]),
+            entry("global.grid", .global, .organization, ["⌃⌥", "T"]),
+            entry("global.passthrough", .global, .placement, ["⌃⌥", "←→↑↓"]),
+            entry("global.rectOptIn", .global, .placement, ["Réglages"]),
+            entry("global.mainPin", .global, .placement, ["⌃⌥", "M"]),
+            entry("global.cornerDrag", .global, .organization, ["Glisser → coin"]),
 
-            // Selector / grid
-            KeybindingEntry(
-                id: "selector.move",
-                context: .selector,
-                category: .organization,
-                keys: ["←", "→", "↑", "↓"],
-                action: "Déplacer le focus"
-            ),
-            KeybindingEntry(
-                id: "selector.vim",
-                context: .selector,
-                category: .organization,
-                keys: ["H", "J", "K", "L"],
-                action: "Focus (vim)"
-            ),
-            KeybindingEntry(
-                id: "selector.suggest",
-                context: .selector,
-                category: .organization,
-                keys: ["1", "2", "3"],
-                action: "Appliquer une suggestion"
-            ),
-            KeybindingEntry(
-                id: "selector.ratio",
-                context: .selector,
-                category: .organization,
-                keys: ["R"],
-                action: "Cycle proportion"
-            ),
-            KeybindingEntry(
-                id: "selector.mainApp",
-                context: .selector,
-                category: .organization,
-                keys: ["⌥", "↑", "/", "↓"],
-                action: "Choisir l’app du grand panneau"
-            ),
-            KeybindingEntry(
-                id: "selector.edge",
-                context: .selector,
-                category: .organization,
-                keys: ["⌥", "←", "/", "→"],
-                action: "Focus bord principal"
-            ),
-            KeybindingEntry(
-                id: "selector.optionClick",
-                context: .selector,
-                category: .organization,
-                keys: ["⌥", "clic"],
-                action: "Choisir l’app (sans appliquer)"
-            ),
-            KeybindingEntry(
-                id: "selector.apply",
-                context: .selector,
-                category: .navigation,
-                keys: ["⏎"],
-                action: "Appliquer le layout focalisé"
-            ),
-            KeybindingEntry(
-                id: "selector.dismiss",
-                context: .selector,
-                category: .navigation,
-                keys: ["Esc"],
-                action: "Fermer la fenêtre (tous les layouts / feuilles)"
-            ),
-            KeybindingEntry(
-                id: "selector.help",
-                context: .selector,
-                category: .navigation,
-                keys: ["?", "ou", "⌘", "/"],
-                action: "Afficher tous les raccourcis"
-            ),
+            entry("wheel.grid", .wheel, .wheel, [chrome.up]),
+            entry("wheel.main", .wheel, .wheel, [chrome.left]),
+            entry("wheel.bsp", .wheel, .wheel, [chrome.down]),
+            entry("wheel.equal", .wheel, .wheel, [chrome.right]),
+            entry("wheel.suggest", .wheel, .wheel, ["Espace"]),
+            entry("wheel.tab", .wheel, .wheel, ["Tab"]),
+            entry("wheel.refine", .wheel, .wheel, ["R"]),
+            entry("wheel.scroll", .wheel, .wheel, ["Molette"]),
+            entry("wheel.history", .wheel, .wheel, ["⇧", "Molette"]),
+            entry("wheel.peek", .wheel, .wheel, ["P", "ou", "`"]),
+            entry("wheel.sketch", .wheel, .wheel, ["X"]),
+            entry("wheel.corner", .wheel, .wheel, ["Coin d’écran"]),
+            entry("wheel.apply", .wheel, .navigation, ["⏎", "ou relâcher ⌃⌥"]),
+            entry("wheel.cancel", .wheel, .navigation, ["Esc", "ou clic"]),
 
-            // App chrome
-            KeybindingEntry(
-                id: "app.settings",
-                context: .app,
-                category: .application,
-                keys: ["⌘", ","],
-                action: "Options"
-            ),
-            KeybindingEntry(
-                id: "app.quit",
-                context: .app,
-                category: .application,
-                keys: ["⌘", "Q"],
-                action: "Quitter TileKit"
-            ),
-            KeybindingEntry(
-                id: "app.help",
-                context: .app,
-                category: .application,
-                keys: ["⌘", "/"],
-                action: "Aide raccourcis"
-            ),
-            KeybindingEntry(
-                id: "app.textUp",
-                context: .app,
-                category: .application,
-                keys: ["⌘", "+"],
-                action: "Agrandir le texte du panneau"
-            ),
-            KeybindingEntry(
-                id: "app.textDown",
-                context: .app,
-                category: .application,
-                keys: ["⌘", "−"],
-                action: "Réduire le texte du panneau"
-            ),
-            KeybindingEntry(
-                id: "app.fill",
-                context: .app,
-                category: .application,
-                keys: ["Remplir…"],
-                action: "Snap Assist lite — remplir chaque case"
-            ),
-            KeybindingEntry(
-                id: "app.greenOption",
-                context: .app,
-                category: .placement,
-                keys: ["⌥", "+ bouton vert"],
-                action: "Zoom système (si maximize activé)"
-            ),
+            entry("selector.move", .selector, .organization, ["←", "→", "↑", "↓"]),
+            entry("selector.vim", .selector, .organization, ["H", "J", "K", "L"]),
+            entry("selector.suggest", .selector, .organization, ["1", "2", "3"]),
+            entry("selector.ratio", .selector, .organization, ["R"]),
+            entry("selector.mainApp", .selector, .organization, ["⌥", "↑", "/", "↓"]),
+            entry("selector.edge", .selector, .organization, ["⌥", "←", "/", "→"]),
+            entry("selector.optionClick", .selector, .organization, ["⌥", "clic"]),
+            entry("selector.apply", .selector, .navigation, ["⏎"]),
+            entry("selector.dismiss", .selector, .navigation, ["Esc"]),
+            entry("selector.help", .selector, .navigation, ["?", "ou", "⌘", "/"]),
+
+            entry("app.settings", .app, .application, ["⌘", ","]),
+            entry("app.quit", .app, .application, ["⌘", "Q"]),
+            entry("app.help", .app, .application, ["⌘", "/"]),
+            entry("app.textUp", .app, .application, ["⌘", "+"]),
+            entry("app.textDown", .app, .application, ["⌘", "−"]),
+            entry("app.fill", .app, .application, ["Remplir…"]),
+            entry("app.greenOption", .app, .placement, ["⌥", "+ bouton vert"]),
         ]
     }
 

@@ -96,7 +96,7 @@ public enum LayoutKind: String, CaseIterable, Sendable, Codable {
     }
 
     public var displayName: String {
-        LayoutRegistry.descriptor(for: self).displayName
+        L10n.t(localizedName)
     }
 
     /// Algorithms that maintain insert/remove topology rather than a one-shot assignment.
@@ -115,12 +115,12 @@ public enum LayoutCategory: String, CaseIterable, Sendable, Codable {
 
     public var displayName: String {
         switch self {
-        case .topology: return "Dynamic (BSP)"
-        case .split: return "Splits"
-        case .main: return "Main pane"
-        case .grid: return "Grid"
-        case .focus: return "Focus"
-        case .free: return "Free"
+        case .topology: return L10n.t(.categoryTopology)
+        case .split: return L10n.t(.categorySplit)
+        case .main: return L10n.t(.categoryMain)
+        case .grid: return L10n.t(.categoryGrid)
+        case .focus: return L10n.t(.categoryFocus)
+        case .free: return L10n.t(.categoryFree)
         }
     }
 }

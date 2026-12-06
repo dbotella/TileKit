@@ -28,7 +28,7 @@ struct GeneralSettingsView: View {
                     }
                     Text("Les noms restent locaux à TileKit. Mission Control ne change jamais.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
 
@@ -43,7 +43,7 @@ struct GeneralSettingsView: View {
                     )
                     Text("Désactivé par défaut. Utilise SMAppService — aucun LaunchAgent silencieux.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                     if let err = model.launchAtLogin.lastError {
                         Text(err)
                             .font(.caption)
@@ -56,10 +56,10 @@ struct GeneralSettingsView: View {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
                     Text("TileKit tourne en accessoire : l’icône de barre de menus est toujours visible.")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                     Text(model.spaceSummary)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
         }
@@ -79,6 +79,75 @@ struct AppearanceSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
+            TileKitSectionCard(title: L10n.t(.languageSection)) {
+                VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
+                    Picker(L10n.t(.languageSection), selection: Binding(
+                        get: { model.languagePreference },
+                        set: { model.setLanguagePreference($0) }
+                    )) {
+                        ForEach(AppLanguagePreference.allCases) { preference in
+                            Text(preference.displayName).tag(preference)
+                        }
+                    }
+                    Text(L10n.t(.languageDetail))
+                        .font(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+
+                    Text(L10n.t(.keyboardSection))
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(TileKitTheme.textPrimary)
+                    Text(L10n.t(.keyboardDetail))
+                        .font(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 148), spacing: TileKitTheme.spaceS)],
+                        spacing: TileKitTheme.spaceS
+                    ) {
+                        ForEach(KeyboardDisposition.offered(for: model.resolvedLanguage)) { disposition in
+                            KeyboardDispositionOption(
+                                disposition: disposition,
+                                language: model.resolvedLanguage,
+                                isSelected: model.keyboardDisposition == disposition
+                            ) {
+                                model.setKeyboardDisposition(disposition)
+                            }
+                        }
+                    }
+
+                    Text("\(L10n.t(.keyboardActiveLabels)) · \(model.resolvedKeyboardChrome.homeRow)")
+                        .font(.caption2)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                }
+            }
+
+            TileKitSectionCard(title: L10n.t(.themeSection)) {
+                VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
+                    Picker("Préréglage", selection: Binding(
+                        get: { model.wheelThemeSettings.preset },
+                        set: { model.setWheelThemePreset($0) }
+                    )) {
+                        Section("Général") {
+                            ForEach(WheelThemePreset.general) { preset in
+                                Text(preset.displayName).tag(preset)
+                            }
+                        }
+                        Section("Vision des couleurs") {
+                            ForEach(WheelThemePreset.visionAccessible) { preset in
+                                Text(preset.displayName).tag(preset)
+                            }
+                        }
+                    }
+                    Text(model.wheelThemeSettings.preset.detail)
+                        .font(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                    Text(L10n.t(.themeAppliesEverywhere))
+                        .font(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                    AppChromeSwatchPreview(chrome: model.resolvedChrome)
+                }
+            }
+
             TileKitSectionCard(title: "Taille du texte") {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
                     HStack {
@@ -108,20 +177,138 @@ struct AppearanceSettingsView: View {
                     }
                     Text("S’applique au sélecteur et aux panneaux. Respecte aussi ⌘+ / ⌘−.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
 
-            TileKitSectionCard(title: "Apparence système") {
+            TileKitSectionCard(title: "Accessibilité système") {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
-                    Text("TileKit suit Clair / Sombre / Auto de macOS. Les thèmes de la roue sont dans « Roue et gestes ».")
+                    Text("« Réduire la transparence » et « Augmenter le contraste » forcent un fond opaque / Contraste élevé sur la roue.")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                     Text("Les animations respectent « Réduire les animations ».")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
+        }
+    }
+
+}
+
+/// Selectable disposition card with spatial key positions (↑ ← ↓ →).
+struct KeyboardDispositionOption: View {
+    var disposition: KeyboardDisposition
+    var language: TileKitLanguage
+    var isSelected: Bool
+    var action: () -> Void
+
+    private var chrome: WheelKeyChrome {
+        disposition.previewChrome(language: language)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(disposition.displayName)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(TileKitTheme.textPrimary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                KeyboardDispositionPreview(chrome: chrome)
+                Text(chrome.homeRow)
+                    .font(TileKitTheme.monoFont(0.9))
+                    .foregroundStyle(TileKitTheme.textSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(isSelected ? TileKitTheme.accent.opacity(0.16) : TileKitTheme.mutedFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(isSelected ? TileKitTheme.accent : TileKitTheme.border, lineWidth: isSelected ? 2 : 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(disposition.displayName), \(chrome.homeRow)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// Spatial preview of wheel keys (top / left / bottom / right).
+struct KeyboardDispositionPreview: View {
+    var chrome: WheelKeyChrome
+
+    var body: some View {
+        VStack(spacing: 4) {
+            keyCap(chrome.up)
+            HStack(spacing: 4) {
+                keyCap(chrome.left)
+                keyCap(chrome.down)
+                keyCap(chrome.right)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityHidden(true)
+    }
+
+    private func keyCap(_ label: String) -> some View {
+        Text(label)
+            .font(TileKitTheme.monoFont(1.0))
+            .foregroundStyle(TileKitTheme.textPrimary)
+            .frame(width: 28, height: 22)
+            .background(TileKitTheme.cardFill, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(TileKitTheme.border, lineWidth: 1)
+            )
+    }
+}
+
+/// Compact swatches so Appearance shows chrome, not only the wheel.
+struct AppChromeSwatchPreview: View {
+    var chrome: AppChromePalette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(chrome.panelBackground)
+                .overlay {
+                    HStack(spacing: 10) {
+                        swatch(chrome.accent, "Accent")
+                        swatch(chrome.focus, "Focus")
+                        swatch(chrome.ok, "OK")
+                        swatch(chrome.warn, "Warn")
+                        swatch(chrome.danger, "Danger")
+                    }
+                    .padding(12)
+                }
+                .frame(height: 72)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(chrome.border, lineWidth: 1)
+                )
+            Text(chrome.usesSystemMaterials
+                 ? "Matériaux système (Clair / Sombre / Auto)."
+                 : "Palette opaque — Clair/Sombre forcé pour ce préréglage.")
+                .font(.caption2)
+                .foregroundStyle(TileKitTheme.textSecondary)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Aperçu du thème \(chrome.preset.displayName)")
+    }
+
+    private func swatch(_ color: Color, _ label: String) -> some View {
+        VStack(spacing: 4) {
+            Circle()
+                .fill(color)
+                .frame(width: 22, height: 22)
+                .overlay(Circle().strokeBorder(chrome.border, lineWidth: 1))
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(chrome.textSecondary)
         }
     }
 }
@@ -140,24 +327,16 @@ struct WheelSettingsView: View {
                     labeledFact("Coin d’écran", "Maintenir ~0,35 s → roue ancrée")
                     Text("Délais et zone morte ne sont pas encore réglables — valeurs figées volontairement.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                         .padding(.top, 4)
                 }
             }
 
-            TileKitSectionCard(title: "Apparence de la roue") {
+            TileKitSectionCard(title: "Opacités de la roue") {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
-                    Picker("Préréglage", selection: Binding(
-                        get: { model.wheelThemeSettings.preset },
-                        set: { model.setWheelThemePreset($0) }
-                    )) {
-                        ForEach(WheelThemePreset.allCases) { preset in
-                            Text(preset.displayName).tag(preset)
-                        }
-                    }
-                    Text(model.wheelThemeSettings.preset.detail)
+                    Text("Le préréglage de couleurs se règle dans Apparence (toute l’app). Ici : densités de fond et d’aperçu.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
 
                     HStack {
                         Text("Fond \(Int(model.wheelThemeSettings.backplateOpacity * 100))%")
@@ -186,7 +365,7 @@ struct WheelSettingsView: View {
 
                     Text("Si « Réduire la transparence » ou « Augmenter le contraste » est actif, le fond devient opaque / Contraste élevé d’office.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
 
                     WheelThemeMiniPreview(theme: model.resolvedWheelTheme)
                         .frame(height: 280)
@@ -201,7 +380,7 @@ struct WheelSettingsView: View {
             Text(title)
             Spacer()
             Text(value)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TileKitTheme.textSecondary)
                 .font(TileKitTheme.monoFont())
         }
         .font(.callout)
@@ -249,7 +428,7 @@ struct PlacementSettingsView: View {
                     )
                     Text("Remplace le plein écran par une maximisation dans la zone de travail visible. Option + clic conserve le zoom système. Nécessite Accessibilité.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
 
@@ -264,7 +443,7 @@ struct PlacementSettingsView: View {
                     )
                     Text("Désactivé par défaut. Quand c’est off, ⌃⌥← repasse à macOS. Quand c’est on : moitiés, Z plein écran, C centre, U/I/J/K quarts, E/F/G tiers — jamais ⏎ ni 1/2/3 (M = principale).")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
 
                     if model.competingWindowManagers.isEmpty {
                         TileKitStatusPill(title: "Aucun autre gestionnaire détecté", kind: .ok, symbol: "checkmark.circle")
@@ -318,7 +497,7 @@ struct TilingSettingsView: View {
                     }
                     Text("Appliqués aux nouvelles dispositions et au daemon pour le Space courant.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
 
@@ -332,7 +511,7 @@ struct TilingSettingsView: View {
                     }
                     Text(model.spaceSummary)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
         }
@@ -350,7 +529,7 @@ struct DesksSettingsView: View {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
                     if model.deskRecipes.recipes.isEmpty {
                         Text("Aucune recette enregistrée.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TileKitTheme.textSecondary)
                     } else {
                         ForEach(model.deskRecipes.recipes) { recipe in
                             HStack(alignment: .top) {
@@ -359,7 +538,7 @@ struct DesksSettingsView: View {
                                         .font(.body.weight(.medium))
                                     Text("\(recipe.layout) · \(recipe.mainApp ?? "frontmost") · \(recipe.slots.count) cellules")
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(TileKitTheme.textSecondary)
                                 }
                                 Spacer()
                                 Button("Modifier") { model.openWorkspaceComposer(recipeID: recipe.id) }
@@ -398,7 +577,7 @@ struct ApplicationsSettingsView: View {
                     }
                     Text("Change l’app principale depuis la roue (Tab) ou la grille (⌥↑↓). Les règles flottantes / excluses arriveront plus tard.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
         }
@@ -426,7 +605,7 @@ struct PermissionsSettingsView: View {
 
                     Text("TileKit déplace les fenêtres via l’API Accessibilité. Sans cette autorisation, le tiling et les snaps restent inactifs.")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
 
                     if !model.accessibilityTrusted {
                         TileKitCallout(
@@ -475,7 +654,7 @@ struct DiagnosticsSettingsView: View {
                     }
                     Text("Version \(TileKitVersion.string)")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
 
@@ -490,7 +669,7 @@ struct DiagnosticsSettingsView: View {
                     )
                     Text("Coupe le tap ⌃⌥, le hotkey ⌃⌥T et le bouton vert. Utile si un caractère semble bloqué.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                     if !ModifierHoldMonitor.shared.isEnabled, let err = ModifierHoldMonitor.shared.lastError {
                         Text(err)
                             .font(.caption)
@@ -547,10 +726,10 @@ struct AboutSettingsView: View {
                     Text("TileKit")
                         .font(.title.weight(.semibold))
                     Text("Version \(TileKitVersion.string)")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                     Text("Gestionnaire de fenêtres natif pour macOS — tiling dynamique, roue et bureaux.")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -560,10 +739,10 @@ struct AboutSettingsView: View {
                     Text("MIT License")
                         .font(.body.weight(.medium))
                     Text("© 2026 Didier Botella")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                     Text("didierbotella@duck.com")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                         .textSelection(.enabled)
                 }
             }
@@ -574,7 +753,7 @@ struct AboutSettingsView: View {
                         .keyboardShortcut("/", modifiers: .command)
                     Text("Pas de télémétrie ni de compte.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
         }

@@ -214,7 +214,7 @@ struct WorkspaceComposerView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Aperçu")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TileKitTheme.textSecondary)
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(TileKitTheme.mutedFill)
@@ -251,7 +251,7 @@ struct WorkspaceComposerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Text("L’aperçu ne déplace jamais les fenêtres. Appliquer utilise le coordinateur async + l’annulation par Space.")
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TileKitTheme.textSecondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

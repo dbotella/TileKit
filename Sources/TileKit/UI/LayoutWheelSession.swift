@@ -18,11 +18,11 @@ public enum LayoutWheelOrganization: String, Sendable, Equatable, CaseIterable {
 
     public var displayName: String {
         switch self {
-        case .advisor: return "Suggestion"
-        case .main: return "Principal"
-        case .equal: return "Égal"
-        case .grid: return "Grille"
-        case .bsp: return "BSP"
+        case .advisor: return L10n.t(.orgAdvisor)
+        case .main: return L10n.t(.orgMain)
+        case .equal: return L10n.t(.orgEqual)
+        case .grid: return L10n.t(.orgGrid)
+        case .bsp: return L10n.t(.orgBSP)
         }
     }
 }

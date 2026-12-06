@@ -11,9 +11,9 @@ public enum ManagementPolicy: String, CaseIterable, Sendable, Codable {
 
     public var displayName: String {
         switch self {
-        case .unmanaged: return "Unmanaged"
-        case .once: return "Once"
-        case .dynamic: return "Dynamic"
+        case .unmanaged: return L10n.t(.policyUnmanaged)
+        case .once: return L10n.t(.policyOnce)
+        case .dynamic: return L10n.t(.policyDynamic)
         }
     }
 }

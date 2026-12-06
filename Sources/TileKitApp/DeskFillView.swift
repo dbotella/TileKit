@@ -18,7 +18,7 @@ struct DeskFillView: View {
                     if let fill {
                         Text("\(fill.kind.displayName) · case \(fill.focusCell + 1)/\(fill.cellCount)")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TileKitTheme.textSecondary)
                     }
                 }
                 Spacer()
@@ -30,7 +30,7 @@ struct DeskFillView: View {
                 cellStrip(fill)
                 Text("Fenêtres disponibles")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TileKitTheme.textSecondary)
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 120), spacing: 8)],
                     spacing: 8
@@ -72,7 +72,7 @@ struct DeskFillView: View {
                 }
             } else {
                 Text("Aucune session de remplissage.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TileKitTheme.textSecondary)
             }
         }
         .padding(16)
@@ -92,7 +92,7 @@ struct DeskFillView: View {
                 VStack(spacing: 4) {
                     Text("\(index + 1)")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                     Text(name ?? "vide")
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)

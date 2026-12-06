@@ -24,10 +24,10 @@ struct SettingsRoot: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("TileKit")
                             .font(.headline)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(TileKitTheme.textPrimary)
                         Text("\(TileKitVersion.string) · Réglages")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TileKitTheme.textSecondary)
                     }
                     .textCase(nil)
                     .padding(.bottom, 4)
@@ -56,6 +56,8 @@ struct SettingsRoot: View {
             ShortcutsSheet(model: model)
         }
         .frame(minWidth: 780, minHeight: 520)
+        .tileKitChrome(model.resolvedChrome)
+        .id(model.languagePreference)
     }
 
     @ViewBuilder
@@ -109,7 +111,7 @@ private struct SettingsDetailChrome<Content: View>: View {
                         .font(.title2.weight(.semibold))
                     Text(section.subtitle)
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                 }
                 content
             }

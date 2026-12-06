@@ -86,6 +86,6 @@ struct WheelThemeTests {
         #expect(catppuccin.selection != material.selection)
         #expect(material.selection != dracula.selection)
         #expect(catppuccin.recommendMark != catppuccin.selection)
-        #expect(WheelThemePreset.allCases.count >= 8)
+        #expect(WheelThemePreset.allCases.count >= 11)
     }
 }

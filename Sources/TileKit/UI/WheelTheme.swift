@@ -2,13 +2,20 @@ import AppKit
 import Foundation
 import SwiftUI
 
-/// Wheel / preview appearance presets (0.18.1 + terra-inspired palettes 0.19).
+/// Wheel / preview appearance presets (0.18.1 + terra 0.19 + vision 0.20).
 public enum WheelThemePreset: String, CaseIterable, Codable, Sendable, Identifiable {
     case system
     case darkOpaque
     case lightOpaque
     case highContrast
+    /// Deutéranopie / deutéranomalie (déficit rouge-vert le plus courant). Raw `colorblind` kept for prefs.
     case colorblind
+    /// Protanopie / protanomalie (déficit rouge-vert, rouges très sombres).
+    case protanopia
+    /// Tritanopie / tritanomalie (déficit bleu-jaune).
+    case tritanopia
+    /// Achromatopsie / monochromatisme — nuances de gris + fort contraste de luminance.
+    case achromatopsia
     /// Catppuccin Mocha (souvent écrit « cappuccino »).
     case catppuccin
     /// Community Material Theme Ocean.
@@ -17,13 +24,25 @@ public enum WheelThemePreset: String, CaseIterable, Codable, Sendable, Identifia
 
     public var id: String { rawValue }
 
+    /// Presets aimed at colour-vision deficiencies (not decorative palettes).
+    public static var visionAccessible: [WheelThemePreset] {
+        [.colorblind, .protanopia, .tritanopia, .achromatopsia]
+    }
+
+    public static var general: [WheelThemePreset] {
+        [.system, .darkOpaque, .lightOpaque, .highContrast, .catppuccin, .material, .dracula]
+    }
+
     public var displayName: String {
         switch self {
         case .system: return "Système"
         case .darkOpaque: return "Sombre opaque"
         case .lightOpaque: return "Clair opaque"
         case .highContrast: return "Contraste élevé"
-        case .colorblind: return "Daltonien"
+        case .colorblind: return "Deutéranopie (R–V)"
+        case .protanopia: return "Protanopie (R–V)"
+        case .tritanopia: return "Tritanopie (B–J)"
+        case .achromatopsia: return "Achromatopsie"
         case .catppuccin: return "Catppuccin"
         case .material: return "Material"
         case .dracula: return "Dracula"
@@ -32,14 +51,17 @@ public enum WheelThemePreset: String, CaseIterable, Codable, Sendable, Identifia
 
     public var detail: String {
         switch self {
-        case .system: return "Matériau régulier, couleurs adaptatives"
-        case .darkOpaque: return "Fond noir dense, texte blanc — écran chargé"
-        case .lightOpaque: return "Fond clair dense, texte sombre"
-        case .highContrast: return "Fond plein, contours épais, sélection marquée"
-        case .colorblind: return "Sélection bleu / jaune + forme ★"
-        case .catppuccin: return "Catppuccin Mocha — pastel sombre (comme Terra)"
-        case .material: return "Material Theme Ocean — cyan / violet"
-        case .dracula: return "Dracula — rose / violet sur fond #282A36"
+        case .system: return "Toute l’app — matériaux système, accent pétrole"
+        case .darkOpaque: return "Toute l’app — fond noir dense, texte blanc"
+        case .lightOpaque: return "Toute l’app — fond clair dense, texte sombre"
+        case .highContrast: return "Toute l’app — fond plein, contours épais"
+        case .colorblind: return "Rouge–vert (vert altéré/absent) — bleu + jaune/orange, jamais rouge vs vert"
+        case .protanopia: return "Rouge–vert (rouge atténué/absent) — cyan + jaune, éviter les rouges sombres"
+        case .tritanopia: return "Bleu–jaune — magenta/rouge + vert, éviter les paires bleu/jaune"
+        case .achromatopsia: return "Sans couleurs — gris et luminance uniquement (forme + contraste)"
+        case .catppuccin: return "Toute l’app — Catppuccin Mocha (pastel sombre)"
+        case .material: return "Toute l’app — Material Ocean (cyan / violet)"
+        case .dracula: return "Toute l’app — Dracula (#282A36)"
         }
     }
 }
@@ -206,11 +228,25 @@ public enum WheelThemeResolver {
         case .highContrast:
             return highContrast(previewOpacity: previewOpacity)
         case .colorblind:
-            return colorblind(
+            return deuteranopia(
                 backplateKind: backplateKind,
                 backplateOpacity: backplateOpacity,
                 previewOpacity: previewOpacity
             )
+        case .protanopia:
+            return protanopia(
+                backplateKind: backplateKind,
+                backplateOpacity: backplateOpacity,
+                previewOpacity: previewOpacity
+            )
+        case .tritanopia:
+            return tritanopia(
+                backplateKind: backplateKind,
+                backplateOpacity: backplateOpacity,
+                previewOpacity: previewOpacity
+            )
+        case .achromatopsia:
+            return achromatopsia(previewOpacity: previewOpacity)
         case .catppuccin:
             return catppuccin(backplateOpacity: backplateOpacity, previewOpacity: previewOpacity)
         case .material:
@@ -375,25 +411,26 @@ public enum WheelThemeResolver {
         )
     }
 
-    private static func colorblind(
+    /// Deutéranopie / deutéranomalie — bleu + jaune (pas de rouge vs vert).
+    private static func deuteranopia(
         backplateKind: WheelBackplateKind,
         backplateOpacity: Double,
         previewOpacity: Double
     ) -> WheelTheme {
-        // Blue selection + yellow recommend (not orange/green alone).
-        let selection = Color(red: 0.15, green: 0.45, blue: 0.95)
-        let recommend = Color(red: 0.95, green: 0.80, blue: 0.15)
+        let selection = Color(red: 0.12, green: 0.42, blue: 0.92)
+        let recommend = Color(red: 0.98, green: 0.78, blue: 0.12)
+        let orange = Color(red: 0.95, green: 0.55, blue: 0.12)
         return WheelTheme(
             preset: .colorblind,
             backplateKind: backplateKind == .regularMaterial ? .regularMaterial : .solid,
             backplateOpacity: backplateOpacity,
             backplateSolid: Color(nsColor: .windowBackgroundColor),
             petalIdle: Color.primary.opacity(0.20),
-            petalSelected: selection.opacity(0.75),
-            petalAccentRight: Color(red: 0.35, green: 0.55, blue: 0.90).opacity(0.5),
-            petalAccentBottom: Color(red: 0.55, green: 0.55, blue: 0.55).opacity(0.5),
-            petalAccentLeft: Color(red: 0.45, green: 0.55, blue: 0.85).opacity(0.5),
-            petalAccentTop: Color(red: 0.50, green: 0.50, blue: 0.70).opacity(0.5),
+            petalSelected: selection.opacity(0.78),
+            petalAccentRight: selection.opacity(0.55),
+            petalAccentBottom: Color.primary.opacity(0.35),
+            petalAccentLeft: orange.opacity(0.55),
+            petalAccentTop: recommend.opacity(0.50),
             stroke: Color.primary.opacity(0.4),
             strokeSelected: selection,
             strokeWidth: 1.5,
@@ -413,6 +450,131 @@ public enum WheelThemeResolver {
             previewMainStroke: NSColor.systemYellow.withAlphaComponent(0.95),
             previewLabelBackground: NSColor.labelColor.withAlphaComponent(0.8),
             previewLabelText: NSColor.textBackgroundColor,
+            previewOpacity: previewOpacity
+        )
+    }
+
+    /// Protanopie / protanomalie — cyan + jaune ; éviter les rouges sombres (souvent noirs).
+    private static func protanopia(
+        backplateKind: WheelBackplateKind,
+        backplateOpacity: Double,
+        previewOpacity: Double
+    ) -> WheelTheme {
+        let selection = Color(red: 0.05, green: 0.72, blue: 0.88)
+        let recommend = Color(red: 1.0, green: 0.86, blue: 0.20)
+        let violet = Color(red: 0.55, green: 0.45, blue: 0.95)
+        return WheelTheme(
+            preset: .protanopia,
+            backplateKind: backplateKind == .regularMaterial ? .regularMaterial : .solid,
+            backplateOpacity: backplateOpacity,
+            backplateSolid: Color(nsColor: .windowBackgroundColor),
+            petalIdle: Color.primary.opacity(0.20),
+            petalSelected: selection.opacity(0.78),
+            petalAccentRight: selection.opacity(0.55),
+            petalAccentBottom: Color.primary.opacity(0.35),
+            petalAccentLeft: violet.opacity(0.55),
+            petalAccentTop: recommend.opacity(0.50),
+            stroke: Color.primary.opacity(0.4),
+            strokeSelected: selection,
+            strokeWidth: 1.5,
+            strokeWidthSelected: 3.5,
+            text: Color.primary,
+            textSecondary: Color.secondary,
+            selection: selection,
+            recommendMark: recommend,
+            chipIdleFill: Color.primary.opacity(0.12),
+            chipSelectedFill: selection.opacity(0.28),
+            keyCapFill: Color(nsColor: .controlBackgroundColor),
+            keyCapStroke: Color.primary.opacity(0.3),
+            pointerGlow: selection.opacity(0.45),
+            previewFill: NSColor.systemTeal.withAlphaComponent(previewOpacity * 0.7),
+            previewStroke: NSColor.systemTeal.withAlphaComponent(0.95),
+            previewMainFill: NSColor.systemYellow.withAlphaComponent(previewOpacity),
+            previewMainStroke: NSColor.systemYellow.withAlphaComponent(0.95),
+            previewLabelBackground: NSColor.labelColor.withAlphaComponent(0.8),
+            previewLabelText: NSColor.textBackgroundColor,
+            previewOpacity: previewOpacity
+        )
+    }
+
+    /// Tritanopie / tritanomalie — magenta + vert (éviter bleu vs jaune).
+    private static func tritanopia(
+        backplateKind: WheelBackplateKind,
+        backplateOpacity: Double,
+        previewOpacity: Double
+    ) -> WheelTheme {
+        let selection = Color(red: 0.92, green: 0.20, blue: 0.55)
+        let recommend = Color(red: 0.15, green: 0.72, blue: 0.35)
+        let coral = Color(red: 0.95, green: 0.40, blue: 0.30)
+        return WheelTheme(
+            preset: .tritanopia,
+            backplateKind: backplateKind == .regularMaterial ? .regularMaterial : .solid,
+            backplateOpacity: backplateOpacity,
+            backplateSolid: Color(nsColor: .windowBackgroundColor),
+            petalIdle: Color.primary.opacity(0.20),
+            petalSelected: selection.opacity(0.78),
+            petalAccentRight: coral.opacity(0.55),
+            petalAccentBottom: recommend.opacity(0.55),
+            petalAccentLeft: selection.opacity(0.55),
+            petalAccentTop: Color.primary.opacity(0.40),
+            stroke: Color.primary.opacity(0.4),
+            strokeSelected: selection,
+            strokeWidth: 1.5,
+            strokeWidthSelected: 3.5,
+            text: Color.primary,
+            textSecondary: Color.secondary,
+            selection: selection,
+            recommendMark: recommend,
+            chipIdleFill: Color.primary.opacity(0.12),
+            chipSelectedFill: selection.opacity(0.28),
+            keyCapFill: Color(nsColor: .controlBackgroundColor),
+            keyCapStroke: Color.primary.opacity(0.3),
+            pointerGlow: selection.opacity(0.45),
+            previewFill: NSColor.systemPink.withAlphaComponent(previewOpacity * 0.7),
+            previewStroke: NSColor.systemPink.withAlphaComponent(0.95),
+            previewMainFill: NSColor.systemGreen.withAlphaComponent(previewOpacity),
+            previewMainStroke: NSColor.systemGreen.withAlphaComponent(0.95),
+            previewLabelBackground: NSColor.labelColor.withAlphaComponent(0.8),
+            previewLabelText: NSColor.textBackgroundColor,
+            previewOpacity: previewOpacity
+        )
+    }
+
+    /// Achromatopsie / monochromatisme — luminance only.
+    private static func achromatopsia(previewOpacity: Double) -> WheelTheme {
+        let selection = Color.white
+        let recommend = Color(white: 0.72)
+        let idle = Color(white: 0.28)
+        return WheelTheme(
+            preset: .achromatopsia,
+            backplateKind: .solid,
+            backplateOpacity: 1.0,
+            backplateSolid: Color.black,
+            petalIdle: idle,
+            petalSelected: selection.opacity(0.92),
+            petalAccentRight: Color(white: 0.45),
+            petalAccentBottom: Color(white: 0.38),
+            petalAccentLeft: Color(white: 0.52),
+            petalAccentTop: Color(white: 0.60),
+            stroke: Color.white.opacity(0.55),
+            strokeSelected: Color.white,
+            strokeWidth: 2,
+            strokeWidthSelected: 4,
+            text: Color.white,
+            textSecondary: Color(white: 0.78),
+            selection: selection,
+            recommendMark: recommend,
+            chipIdleFill: Color(white: 0.22),
+            chipSelectedFill: Color.white.opacity(0.28),
+            keyCapFill: Color(white: 0.92),
+            keyCapStroke: Color.black,
+            pointerGlow: Color.white.opacity(0.5),
+            previewFill: NSColor.white.withAlphaComponent(previewOpacity * 0.55),
+            previewStroke: NSColor.white,
+            previewMainFill: NSColor(white: 0.75, alpha: previewOpacity),
+            previewMainStroke: NSColor.white,
+            previewLabelBackground: NSColor.black,
+            previewLabelText: .white,
             previewOpacity: previewOpacity
         )
     }

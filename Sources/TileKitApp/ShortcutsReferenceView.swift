@@ -41,7 +41,7 @@ struct ShortcutsReferenceView: View {
                 .font(compact ? .title3.weight(.semibold) : .title2.weight(.semibold))
             Text("Clavier détecté : \(chrome.homeRow) · les touches de la roue suivent ton layout")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TileKitTheme.textSecondary)
         }
     }
 
@@ -49,7 +49,7 @@ struct ShortcutsReferenceView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(group.context.title)
                 .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TileKitTheme.textSecondary)
                 .textCase(.uppercase)
             VStack(spacing: 0) {
                 ForEach(Array(group.entries.enumerated()), id: \.element.id) { index, entry in
@@ -75,7 +75,7 @@ struct ShortcutsReferenceView: View {
                     if token == "/" || token == "ou" {
                         Text(token)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TileKitTheme.textSecondary)
                     } else {
                         KeyCapBadge(token)
                     }
@@ -84,7 +84,7 @@ struct ShortcutsReferenceView: View {
             .frame(minWidth: compact ? 120 : 160, alignment: .leading)
             Text(entry.action)
                 .font(.callout)
-                .foregroundStyle(.primary)
+                .foregroundStyle(TileKitTheme.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 7)

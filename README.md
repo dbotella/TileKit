@@ -32,6 +32,7 @@ TileKit is for people who want serious multi-window layouts **and** a Mac that s
 - **Preview → apply → undo** before you commit
 - **Dynamic tiling** via `tilekitd` when you opt a Space in
 - **⌃⌥ hold wheel** (Loop-style) with live preview and themes (Catppuccin, Material Ocean, Dracula, …)
+- **Colour-vision themes** — deuteranopia, protanopia, tritanopia, achromatopsia (app-wide + wheel)
 - **Sidebar Settings** — shortcuts catalogue, wheel, placement, desks, permissions, diagnostics
 - **No network, no telemetry, no Homebrew runtime deps** in the engine itself
 
@@ -46,7 +47,7 @@ TileKit is for people who want serious multi-window layouts **and** a Mac that s
   <img src="docs/media/apparence.png" alt="TileKit Settings — Appearance" width="360" />
 </p>
 
-> UI strings are mostly French today; full FR·EN String Catalogs are planned for 0.20.
+> UI strings ship in **Français** and **English** (Appearance → Language). Keyboard dispositions cover Auto / AZERTY / QWERTY / QWERTZ.
 
 ## Requirements
 
@@ -92,7 +93,9 @@ open "$(swift build --show-bin-path)/TileKitApp"
 | Daemon | `tilekitd` |
 | App | `TileKitApp` (menu bar) |
 
-**Status:** `0.19.0` — first public cut. A signed `.app` / notarization pipeline is not shipped in this tree yet.
+**Status:** `0.20.2` — FR·EN localization, colour-vision / chrome themes, real ⌘+/⌘− text scaling in selector & menu. A signed `.app` / notarization pipeline is not shipped in this tree yet.
+
+See [docs/USAGE.md](docs/USAGE.md) for `tilectl` examples.
 
 ## How it thinks
 
@@ -111,7 +114,7 @@ open "$(swift build --show-bin-path)/TileKitApp"
 
 ## Limitations (honest)
 
-- **Localization** — UI mostly French; English partial (0.20).
+- **Localization** — Français / English (0.20); keyboard dispositions AZERTY / QWERTY.
 - **Shortcut editing** — catalogue is read-only; per-binding record / disable later (0.21).
 - **Window-ops hotkeys** — focus / swap / rotate exist on the CLI via daemon; built-in global chords not wired yet.
 - **Multi-display recipes** — geometry works; remembered per-display desk layouts not done.

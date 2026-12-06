@@ -11,14 +11,14 @@ struct CurrentLayoutCard: View {
                 glyph
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.callout.weight(.semibold))
+                        .tkFont(.callout, weight: .semibold)
                     Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                     if case .managed = model.deskChrome {
                         Text(model.mainWindowDetailLine)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .tkFont(.caption2)
+                            .foregroundStyle(TileKitTheme.textSecondary)
                             .lineLimit(2)
                     }
                 }

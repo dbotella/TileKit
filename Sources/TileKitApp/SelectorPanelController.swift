@@ -43,6 +43,12 @@ final class SelectorPanelController {
         installEscapeMonitor()
     }
 
+    /// Resize the open panel after ⌘+ / ⌘− so scaled text is never clipped.
+    func relayoutIfVisible() {
+        guard let panel, panel.isVisible else { return }
+        position(panel)
+    }
+
     func hide() {
         removeEscapeMonitor()
         model?.showDiscoverySheet = false
@@ -66,7 +72,7 @@ final class SelectorPanelController {
         let root = makeRoot(model: model)
         let host = NSHostingView(rootView: root)
         hosting = host
-        let contentSize = Self.contentSize(for: NSScreen.main)
+        let contentSize = Self.contentSize(for: NSScreen.main, textScale: model.panelTextScale)
         host.frame = NSRect(origin: .zero, size: contentSize)
 
         let panel = NSPanel(
@@ -88,11 +94,25 @@ final class SelectorPanelController {
         panel.isMovableByWindowBackground = true
         panel.becomesKeyOnlyIfNeeded = false
         self.panel = panel
+        syncPanelAppearance(for: model.resolvedChrome)
         return panel
     }
 
     private func refreshRoot(model: AppModel) {
         hosting?.rootView = makeRoot(model: model)
+        syncPanelAppearance(for: model.resolvedChrome)
+    }
+
+    private func syncPanelAppearance(for chrome: AppChromePalette) {
+        guard let panel else { return }
+        switch chrome.preferredColorScheme {
+        case .some(.dark):
+            panel.appearance = NSAppearance(named: .darkAqua)
+        case .some(.light):
+            panel.appearance = NSAppearance(named: .aqua)
+        default:
+            panel.appearance = nil
+        }
     }
 
     private func makeRoot(model: AppModel) -> LayoutSelectorView {
@@ -150,19 +170,24 @@ final class SelectorPanelController {
         }
     }
 
-    private static func contentSize(for screen: NSScreen?) -> NSSize {
+    private static func contentSize(for screen: NSScreen?, textScale: Double = 1) -> NSSize {
         let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let height = min(
             visible.height * SelectorLayoutMetrics.panelHeightRatio,
             SelectorLayoutMetrics.panelMaxHeight
         )
-        return NSSize(width: SelectorLayoutMetrics.panelWidth, height: height)
+        // Width follows ⌘+ / ⌘− (fonts scale, not the view), capped to the screen.
+        let width = min(
+            SelectorLayoutMetrics.panelWidth * CGFloat(textScale),
+            visible.width * 0.9
+        )
+        return NSSize(width: width, height: height)
     }
 
     private func position(_ panel: NSPanel) {
         guard let screen = NSScreen.main else { return }
         let visible = screen.visibleFrame
-        let contentSize = Self.contentSize(for: screen)
+        let contentSize = Self.contentSize(for: screen, textScale: model?.panelTextScale ?? 1)
         panel.setContentSize(contentSize)
         if let hosting = panel.contentView {
             hosting.frame = NSRect(origin: .zero, size: contentSize)

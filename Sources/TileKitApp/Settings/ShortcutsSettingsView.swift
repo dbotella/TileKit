@@ -30,7 +30,7 @@ struct ShortcutsSettingsView: View {
             HStack {
                 Text("Clavier détecté : \(chrome.homeRow)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TileKitTheme.textSecondary)
                 Spacer()
                 Button("Aide complète…") { model.showDiscoverySheet = true }
                     .controlSize(.small)
@@ -72,7 +72,7 @@ struct ShortcutsSettingsView: View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
             Text(group.category.title.uppercased())
                 .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TileKitTheme.textSecondary)
 
             VStack(spacing: 0) {
                 ForEach(Array(group.entries.enumerated()), id: \.element.id) { index, entry in
@@ -98,10 +98,10 @@ struct ShortcutsSettingsView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.action)
                     .font(.callout)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(TileKitTheme.textPrimary)
                 Text(entry.scopeLabel)
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TileKitTheme.textSecondary)
             }
             Spacer(minLength: 8)
             HStack(spacing: 4) {
@@ -109,7 +109,7 @@ struct ShortcutsSettingsView: View {
                     if token == "/" || token == "ou" {
                         Text(token)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(TileKitTheme.textSecondary)
                     } else {
                         TileKitKeyCap(label: token)
                     }

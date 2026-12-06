@@ -83,6 +83,12 @@ struct SpaceUndoHistoryTests {
             appliedLayout: "thirds",
             previousPolicy: "unmanaged"
         )
-        #expect(tx.displayName.contains("tiers") || tx.displayName.contains("égaux"))
+        let name = tx.displayName.lowercased()
+        #expect(
+            name.contains("tiers")
+                || name.contains("égaux")
+                || name.contains("thirds")
+                || name.contains("equal")
+        )
     }
 }

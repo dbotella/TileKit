@@ -40,7 +40,15 @@ final class AppModel {
     var greenButtonMaximizeEnabled: Bool = UserDefaults.standard.bool(forKey: "greenButtonMaximizeOptIn")
     /// Single-window ⌃⌥ snaps (opt-in; **default off** — 0.15.2 freeze).
     var rectangleSnapsEnabled: Bool = UserDefaults.standard.bool(forKey: RectangleSnap.enabledDefaultsKey)
-    var wheelThemeSettings: WheelThemeSettings = WheelThemeStore.load()
+    var wheelThemeSettings: WheelThemeSettings = {
+        let settings = WheelThemeStore.load()
+        AppChromeStore.apply(settings: settings)
+        return settings
+    }()
+    /// UI language (FR / EN) — drives copy and keyboard-disposition fallback.
+    var languagePreference: AppLanguagePreference = AppLanguageStore.load()
+    /// Wheel key labels: Auto / AZERTY / QWERTY / QWERTZ variants.
+    var keyboardDisposition: KeyboardDisposition = KeyboardDispositionStore.load()
     /// Competing window managers currently running (doctor-style).
     var competingWindowManagers: [String] = []
     /// Kill switch for CGEvent taps / Carbon hotkey (0.16).
@@ -556,9 +564,40 @@ final class AppModel {
         }
     }
 
+    func setLanguagePreference(_ preference: AppLanguagePreference) {
+        languagePreference = preference
+        AppLanguageStore.save(preference)
+        // Keep disposition in the set offered for the new language when possible.
+        let offered = KeyboardDisposition.offered(for: resolvedLanguage)
+        if !offered.contains(keyboardDisposition) {
+            setKeyboardDisposition(.auto)
+        }
+    }
+
+    func setKeyboardDisposition(_ disposition: KeyboardDisposition) {
+        keyboardDisposition = disposition
+        KeyboardDispositionStore.save(disposition)
+    }
+
+    var resolvedLanguage: TileKitLanguage {
+        AppLanguageStore.resolved(preference: languagePreference)
+    }
+
+    var resolvedKeyboardChrome: WheelKeyChrome {
+        WheelKeyboardLayout.currentChrome(
+            disposition: keyboardDisposition,
+            language: resolvedLanguage
+        )
+    }
+
     func setWheelThemePreset(_ preset: WheelThemePreset) {
         wheelThemeSettings.preset = preset
         WheelThemeStore.save(wheelThemeSettings)
+        AppChromeStore.apply(preset: preset)
+    }
+
+    var resolvedChrome: AppChromePalette {
+        AppChromeResolver.resolve(preset: wheelThemeSettings.preset)
     }
 
     func setWheelBackplateOpacity(_ value: Double) {

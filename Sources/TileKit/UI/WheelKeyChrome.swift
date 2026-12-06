@@ -34,13 +34,29 @@ public struct WheelKeyChrome: Equatable, Sendable {
 
     /// Two short lines for the HUD — org keys first, then refine / apply / cancel.
     public var legendLines: [String] {
+        legendLines(language: AppLanguageStore.resolved())
+    }
+
+    public func legendLines(language: TileKitLanguage) -> [String] {
         [
-            "\(up) Grille · \(left) Principal · \(right) Égal · \(down) BSP · Espace Suggestion",
-            "Plus loin = bord · Tab app · R · molette · ⇧molette hist. · P œil · X dessin · ⏎ · Esc",
+            String(
+                format: L10n.t(.wheelLegendOrgs, language: language),
+                locale: Locale(identifier: language.bcp47),
+                up, left, right, down
+            ),
+            L10n.t(.wheelLegendRefine, language: language),
         ]
     }
 
     public var statusChip: String {
-        "⌃⌥ · \(homeRow) · P · X · ⌃⌥T"
+        statusChip(language: AppLanguageStore.resolved())
+    }
+
+    public func statusChip(language: TileKitLanguage) -> String {
+        String(
+            format: L10n.t(.wheelStatusChip, language: language),
+            locale: Locale(identifier: language.bcp47),
+            homeRow
+        )
     }
 }

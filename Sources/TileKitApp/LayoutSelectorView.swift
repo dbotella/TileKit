@@ -40,8 +40,8 @@ struct LayoutSelectorView: View {
                     ProgressView()
                         .controlSize(.small)
                     Text(operationStatusText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
             if showCurrentCard {
@@ -78,7 +78,7 @@ struct LayoutSelectorView: View {
             footer
         }
         .padding(compact ? 12 : 16)
-        .frame(width: compact ? 500 : SelectorLayoutMetrics.panelWidth)
+        .frame(width: (compact ? 500 : SelectorLayoutMetrics.panelWidth) * CGFloat(model.panelTextScale))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: showChrome ? 14 : 0, style: .continuous)
@@ -94,7 +94,11 @@ struct LayoutSelectorView: View {
         .sheet(isPresented: $model.showDeskFill) {
             DeskFillView(model: model)
         }
-        .scaleEffect(model.panelTextScale, anchor: .top)
+        .environment(\.tkTextScale, model.panelTextScale)
+        .onChange(of: model.panelTextScale) { _, _ in
+            SelectorPanelController.shared.relayoutIfVisible()
+        }
+        .tileKitChrome(model.resolvedChrome)
         .disabled(model.isBusy)
         // Esc outside `.disabled` so a busy apply never traps the panel.
         .onExitCommand {
@@ -209,13 +213,13 @@ struct LayoutSelectorView: View {
         HStack(spacing: 8) {
             Image(systemName: model.previewWindowCount > 0 ? "rectangle.split.3x3.fill" : "rectangle.dashed")
                 .foregroundStyle(model.previewWindowCount > 0 ? TileKitTheme.accent : .secondary)
-                .font(.body)
+                .tkFont(.body)
             VStack(alignment: .leading, spacing: 2) {
                 Text(headline)
-                    .font(.body.weight(.semibold))
+                    .tkFont(.body, weight: .semibold)
                 Text(subhead)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .tkFont(.callout)
+                    .foregroundStyle(TileKitTheme.textSecondary)
             }
             Spacer(minLength: 8)
             TileKitStatusPill(
@@ -230,8 +234,8 @@ struct LayoutSelectorView: View {
         Text(model.daemonRunning
              ? "Daemon actif · \(UserFacingCopy.daemonPolicy(model.activePolicy))"
              : "Daemon arrêté")
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .tkFont(.caption)
+            .foregroundStyle(TileKitTheme.textSecondary)
     }
 
     private var operationStatusText: String {
@@ -280,8 +284,8 @@ struct LayoutSelectorView: View {
         let items = layouts(in: category)
         return VStack(alignment: .leading, spacing: 6) {
             Text(category.displayName)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .tkFont(.caption, weight: .semibold)
+                .foregroundStyle(TileKitTheme.textSecondary)
             LazyVGrid(columns: columns, spacing: 8) {
                 ForEach(items, id: \.self) { kind in
                     layoutButton(kind)
@@ -321,7 +325,7 @@ struct LayoutSelectorView: View {
                     )
                     if let rank {
                         Text("\(rank)")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .tkFont(size: 9, weight: .bold, design: .rounded)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
@@ -333,11 +337,11 @@ struct LayoutSelectorView: View {
                 HStack(spacing: 3) {
                     if state == .active {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 10))
+                            .tkFont(size: 10)
                             .foregroundStyle(TileKitTheme.accent)
                     }
                     Text(kind.displayName)
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(state == .incompatible ? .secondary : .primary)
                         .lineLimit(1)
                 }
@@ -387,8 +391,8 @@ struct LayoutSelectorView: View {
             .foregroundStyle(model.focusedUsesPrimaryPane ? TileKitTheme.accent : .primary)
             Spacer()
             Text(model.undoLabel)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .tkFont(.caption)
+                .foregroundStyle(TileKitTheme.textSecondary)
                 .lineLimit(1)
         }
         .controlSize(.small)
@@ -397,29 +401,29 @@ struct LayoutSelectorView: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(model.deskTitle)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .tkFont(.caption)
+                .foregroundStyle(TileKitTheme.textSecondary)
             if !model.lastMessage.isEmpty, model.lastError.isEmpty {
                 Text(model.lastMessage)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .tkFont(.caption)
+                    .foregroundStyle(TileKitTheme.textSecondary)
                     .lineLimit(2)
             }
             HStack(spacing: 8) {
                 Text("\(model.hotkeyStatus) · Esc ferme")
-                    .font(TileKitTheme.monoFont())
-                    .foregroundStyle(.secondary)
+                    .tkFont(size: 11, weight: .semibold, design: .monospaced)
+                    .foregroundStyle(TileKitTheme.textSecondary)
                 Spacer(minLength: 0)
                 Button("Remplir…") {
                     model.startDeskFill(kind: model.focusedKind)
                 }
                 .buttonStyle(.plain)
-                .font(.caption.weight(.semibold))
+                .tkFont(.caption, weight: .semibold)
                 Button("Raccourcis ?") {
                     model.showDiscoverySheet = true
                 }
                 .buttonStyle(.plain)
-                .font(.caption.weight(.semibold))
+                .tkFont(.caption, weight: .semibold)
                 .foregroundStyle(TileKitTheme.accent)
                 .help("Afficher toutes les touches (⌘/)")
             }

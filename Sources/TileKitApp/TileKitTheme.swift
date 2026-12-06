@@ -1,21 +1,26 @@
+import AppKit
 import SwiftUI
+import TileKit
 
-/// TileKit design system — native SwiftUI, HotkeyClash discipline (verdict first,
-/// never color alone), teal accent as product identity.
+/// TileKit design system — spacing/type are fixed; colors follow `AppChromeStore`
+/// (same presets as the layout wheel).
 enum TileKitTheme {
-    /// Brand accent — pétrole / turquoise.
-    static let accent = Color(red: 0.18, green: 0.52, blue: 0.58)
-    /// Keyboard / focus highlight (not the only cue).
-    static let focus = Color.orange
-    static let ok = Color(red: 0.22, green: 0.62, blue: 0.38)
-    static let danger = Color(red: 0.82, green: 0.28, blue: 0.28)
-    static let warn = Color.orange
+    @MainActor
+    private static var chrome: AppChromePalette { AppChromeStore.current }
 
-    static let panelBackground = Color(nsColor: .windowBackgroundColor)
-    static let cardFill = Color(nsColor: .controlBackgroundColor)
-    static let border = Color.primary.opacity(0.12)
-    static let mutedFill = Color.primary.opacity(0.06)
-    static let suggest = focus
+    @MainActor static var accent: Color { chrome.accent }
+    @MainActor static var focus: Color { chrome.focus }
+    @MainActor static var ok: Color { chrome.ok }
+    @MainActor static var danger: Color { chrome.danger }
+    @MainActor static var warn: Color { chrome.warn }
+
+    @MainActor static var panelBackground: Color { chrome.panelBackground }
+    @MainActor static var cardFill: Color { chrome.cardFill }
+    @MainActor static var border: Color { chrome.border }
+    @MainActor static var mutedFill: Color { chrome.mutedFill }
+    @MainActor static var suggest: Color { chrome.suggest }
+    @MainActor static var textPrimary: Color { chrome.textPrimary }
+    @MainActor static var textSecondary: Color { chrome.textSecondary }
 
     static let cardRadius: CGFloat = 10
     static let glyphRadius: CGFloat = 8
@@ -53,10 +58,11 @@ struct TileKitCallout: View {
     var symbol: String
     var title: String
     var detail: String
-    var tint: Color = TileKitTheme.accent
+    var tint: Color?
     var scale: Double = 1
 
     var body: some View {
+        let tint = self.tint ?? TileKitTheme.accent
         HStack(alignment: .top, spacing: TileKitTheme.spaceS) {
             Image(systemName: symbol)
                 .font(.callout)
@@ -69,7 +75,7 @@ struct TileKitCallout: View {
                     .foregroundStyle(tint)
                 Text(detail)
                     .font(TileKitTheme.bodyFont(scale))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TileKitTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -89,7 +95,7 @@ struct TileKitSectionCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
                 .font(TileKitTheme.sectionFont(scale))
-                .foregroundStyle(.primary)
+                .foregroundStyle(TileKitTheme.textPrimary)
                 .padding(.horizontal, 4)
                 .padding(.bottom, TileKitTheme.spaceS)
 
@@ -130,7 +136,7 @@ struct TileKitStatusPill: View {
         case .ok: return TileKitTheme.ok
         case .warn: return TileKitTheme.warn
         case .danger: return TileKitTheme.danger
-        case .neutral: return .secondary
+        case .neutral: return TileKitTheme.textSecondary
         }
     }
 }
@@ -141,7 +147,7 @@ struct TileKitKeyCap: View {
     var body: some View {
         Text(label)
             .font(TileKitTheme.monoFont())
-            .foregroundStyle(.primary)
+            .foregroundStyle(TileKitTheme.textPrimary)
             .padding(.horizontal, label.count > 3 ? 6 : 7)
             .padding(.vertical, 3)
             .background(
@@ -168,9 +174,10 @@ struct TileKitEmptyState: View {
                 .accessibilityHidden(true)
             Text(title)
                 .font(.headline)
+                .foregroundStyle(TileKitTheme.textPrimary)
             Text(detail)
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TileKitTheme.textSecondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -191,7 +198,7 @@ struct TileKitErrorBanner<Actions: View>: View {
                     .accessibilityHidden(true)
                 Text(message)
                     .font(.caption)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(TileKitTheme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
@@ -215,7 +222,7 @@ struct TileKitUndoToast: View {
 
     var body: some View {
         Button(action: action) {
-            Label("Annuler · \(label)", systemImage: "arrow.uturn.backward")
+            Label(L10n.t(.menuUndoHelp, label), systemImage: "arrow.uturn.backward")
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -224,5 +231,126 @@ struct TileKitUndoToast: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Annuler \(label)")
+    }
+}
+
+/// Applies chrome colors so solid dark themes stay readable even when macOS is in Light mode.
+/// MenuBarExtra ignores SwiftUI `preferredColorScheme` alone — we also force the NSWindow appearance.
+struct TileKitChromeHost<Content: View>: View {
+    var chrome: AppChromePalette
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Group {
+            if let scheme = chrome.preferredColorScheme {
+                content
+                    .environment(\.colorScheme, scheme)
+                    .preferredColorScheme(scheme)
+            } else {
+                content
+            }
+        }
+        .tint(chrome.accent)
+        .foregroundStyle(chrome.textPrimary)
+        .background(chrome.panelBackground)
+        .background(TileKitWindowAppearanceBinder(chrome: chrome))
+    }
+}
+
+/// Forces Aqua / Dark Aqua on the hosting window (MenuBarExtra + panels).
+private struct TileKitWindowAppearanceBinder: NSViewRepresentable {
+    var chrome: AppChromePalette
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async { apply(to: view.window) }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async { apply(to: nsView.window) }
+    }
+
+    private func apply(to window: NSWindow?) {
+        guard let window else { return }
+        switch chrome.preferredColorScheme {
+        case .some(.dark):
+            window.appearance = NSAppearance(named: .darkAqua)
+        case .some(.light):
+            window.appearance = NSAppearance(named: .aqua)
+        default:
+            window.appearance = nil
+        }
+        if !chrome.usesSystemMaterials {
+            window.backgroundColor = NSColor(chrome.panelBackground)
+            window.isOpaque = true
+        }
+    }
+}
+
+extension View {
+    /// Force readable text/background for the active app chrome preset.
+    func tileKitChrome(_ chrome: AppChromePalette) -> some View {
+        TileKitChromeHost(chrome: chrome) { self }
+    }
+}
+
+// MARK: - Panel text scale (⌘+ / ⌘−)
+
+/// Text multiplier for TileKit panels. Set once at a panel root with
+/// `.environment(\.tkTextScale, model.panelTextScale)`; read by `.tkFont`.
+/// Replaces `scaleEffect`, which blurs text and clips the hosting window.
+private struct TKTextScaleKey: EnvironmentKey {
+    static let defaultValue: Double = 1
+}
+
+extension EnvironmentValues {
+    var tkTextScale: Double {
+        get { self[TKTextScaleKey.self] }
+        set { self[TKTextScaleKey.self] = newValue }
+    }
+}
+
+private struct TKScaledFont: ViewModifier {
+    @Environment(\.tkTextScale) private var scale
+    let baseSize: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: (baseSize * CGFloat(scale)).rounded(), weight: weight, design: design))
+    }
+}
+
+enum TKTextMetrics {
+    /// System point size of a text style (asked of AppKit, not hard-coded).
+    static func pointSize(_ style: Font.TextStyle) -> CGFloat {
+        let nsStyle: NSFont.TextStyle
+        switch style {
+        case .largeTitle: nsStyle = .largeTitle
+        case .title: nsStyle = .title1
+        case .title2: nsStyle = .title2
+        case .title3: nsStyle = .title3
+        case .headline: nsStyle = .headline
+        case .subheadline: nsStyle = .subheadline
+        case .callout: nsStyle = .callout
+        case .footnote: nsStyle = .footnote
+        case .caption: nsStyle = .caption1
+        case .caption2: nsStyle = .caption2
+        default: nsStyle = .body
+        }
+        return NSFont.preferredFont(forTextStyle: nsStyle).pointSize
+    }
+}
+
+extension View {
+    /// Text style scaled by `tkTextScale`.
+    func tkFont(_ style: Font.TextStyle, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
+        modifier(TKScaledFont(baseSize: TKTextMetrics.pointSize(style), weight: weight, design: design))
+    }
+
+    /// Fixed point size scaled by `tkTextScale` (badges, small glyph labels).
+    func tkFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
+        modifier(TKScaledFont(baseSize: size, weight: weight, design: design))
     }
 }

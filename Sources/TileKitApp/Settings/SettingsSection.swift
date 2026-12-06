@@ -1,4 +1,5 @@
 import Foundation
+import TileKit
 
 /// Sidebar destinations for the Settings window.
 enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
@@ -18,17 +19,17 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .general: return "Général"
-        case .appearance: return "Apparence"
-        case .shortcuts: return "Raccourcis"
-        case .wheel: return "Roue et gestes"
-        case .placement: return "Placement"
-        case .tiling: return "Tiling dynamique"
-        case .desks: return "Bureaux et recettes"
-        case .applications: return "Applications"
-        case .permissions: return "Permissions"
-        case .diagnostics: return "Diagnostics"
-        case .about: return "À propos"
+        case .general: return L10n.t(.settingsGeneral)
+        case .appearance: return L10n.t(.settingsAppearance)
+        case .shortcuts: return L10n.t(.settingsShortcuts)
+        case .wheel: return L10n.t(.settingsWheel)
+        case .placement: return L10n.t(.settingsPlacement)
+        case .tiling: return L10n.t(.settingsTiling)
+        case .desks: return L10n.t(.settingsDesks)
+        case .applications: return L10n.t(.settingsApplications)
+        case .permissions: return L10n.t(.settingsPermissions)
+        case .diagnostics: return L10n.t(.settingsDiagnostics)
+        case .about: return L10n.t(.settingsAbout)
         }
     }
 
@@ -50,30 +51,30 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
 
     var subtitle: String {
         switch self {
-        case .general: return "Comportement de TileKit sur ton Mac."
-        case .appearance: return "Texte, thèmes et surfaces."
-        case .shortcuts: return "Organiser, déplacer et composer."
-        case .wheel: return "Activation, aperçu et thème de la roue."
-        case .placement: return "Snaps une fenêtre et bouton vert."
-        case .tiling: return "Écarts, proportions et politique."
-        case .desks: return "Recettes et Workspace Composer."
-        case .applications: return "Fenêtre principale et règles."
-        case .permissions: return "Accessibilité et récupération."
-        case .diagnostics: return "Daemon, interception et urgence."
-        case .about: return "Version et aide."
+        case .general: return L10n.t(.settingsGeneralSub)
+        case .appearance: return L10n.t(.settingsAppearanceSub)
+        case .shortcuts: return L10n.t(.settingsShortcutsSub)
+        case .wheel: return L10n.t(.settingsWheelSub)
+        case .placement: return L10n.t(.settingsPlacementSub)
+        case .tiling: return L10n.t(.settingsTilingSub)
+        case .desks: return L10n.t(.settingsDesksSub)
+        case .applications: return L10n.t(.settingsApplicationsSub)
+        case .permissions: return L10n.t(.settingsPermissionsSub)
+        case .diagnostics: return L10n.t(.settingsDiagnosticsSub)
+        case .about: return L10n.t(.settingsAboutSub)
         }
     }
 
     var searchTerms: [String] {
         switch self {
         case .general:
-            return ["session", "espace", "nom", "bureau", "menu"]
+            return ["session", "espace", "nom", "bureau", "menu", "space", "desk"]
         case .appearance:
-            return ["texte", "échelle", "thème", "clair", "sombre", "taille"]
+            return ["texte", "échelle", "thème", "clair", "sombre", "taille", "language", "langue", "azerty", "qwerty"]
         case .shortcuts:
-            return ["clavier", "raccourci", "⌃⌥", "hotkey", "binding"]
+            return ["clavier", "raccourci", "⌃⌥", "hotkey", "binding", "keyboard"]
         case .wheel:
-            return ["roue", "geste", "hold", "coin", "aperçu", "fond", "thème"]
+            return ["roue", "geste", "hold", "coin", "aperçu", "fond", "thème", "wheel"]
         case .placement:
             return ["rectangle", "maximize", "vert", "snap", "moitié", "plein écran"]
         case .tiling:
@@ -83,11 +84,11 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .applications:
             return ["principale", "main", "app", "flottant"]
         case .permissions:
-            return ["accessibilité", "tcc", "autorisation"]
+            return ["accessibilité", "tcc", "autorisation", "accessibility"]
         case .diagnostics:
             return ["daemon", "ipc", "urgence", "suspendre", "clavier", "logs"]
         case .about:
-            return ["version", "licence", "aide"]
+            return ["version", "licence", "aide", "license", "help"]
         }
     }
 

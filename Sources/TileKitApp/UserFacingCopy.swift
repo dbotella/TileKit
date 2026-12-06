@@ -5,50 +5,57 @@ enum UserFacingCopy {
     static func applyFailure(_ raw: String) -> String {
         let lower = raw.lowercased()
         if lower.contains("daemon") || lower.contains("socket") || lower.contains("unreachable") {
-            return "Le service TileKit ne répond pas — démarre-le dans Réglages."
+            return L10n.t(.applyFailedDaemon)
         }
         if lower.contains("incompatible") || lower.contains("minimum") || lower.contains("below") {
-            return "Cette disposition ne convient pas aux fenêtres ouvertes sur ce bureau."
+            return L10n.t(.applyFailedIncompatible)
         }
         if lower.contains("accessibility") {
-            return "Active TileKit dans Accessibilité, puis Quitte & relance — le simple interrupteur ne suffit pas après une recompilation."
+            return L10n.t(.applyFailedAccessibility)
         }
         if lower.contains("not running") {
-            return "Le service TileKit n’est pas lancé — démarre-le, puis réessaie."
+            return L10n.t(.applyFailedNotRunning)
         }
         if raw.hasPrefix("Apply failed: ") {
-            return "Impossible d’appliquer cette disposition. \(String(raw.dropFirst("Apply failed: ".count)))"
+            let detail = String(raw.dropFirst("Apply failed: ".count))
+            return AppLanguageStore.resolved() == .french
+                ? "Impossible d’appliquer cette disposition. \(detail)"
+                : "Could not apply this layout. \(detail)"
         }
-        return raw.isEmpty ? "Une erreur est survenue." : raw
+        return raw.isEmpty ? L10n.t(.applyFailedGeneric) : raw
     }
 
     static func daemonPolicy(_ policy: String) -> String {
         switch policy.lowercased() {
-        case "dynamic": return "Dynamique"
-        case "once": return "Une fois"
-        case "unmanaged": return "Arrêt"
+        case "dynamic": return L10n.t(.policyDynamic)
+        case "once": return L10n.t(.policyOnce)
+        case "unmanaged": return L10n.t(.policyStop)
         default: return policy.capitalized
         }
     }
 
     static func currentLayoutDetail(kind: LayoutKind, policy: String) -> String {
-        "Tiling \(daemonPolicy(policy).lowercased()) sur ce Space"
+        L10n.t(.tilingOnSpace, daemonPolicy(policy).lowercased())
     }
 
     static func unavailableSpaces() -> String {
-        "Ce Mac ne peut pas indiquer les Spaces à TileKit."
+        L10n.t(.unavailableSpacesDetail)
     }
 
     static func windowCount(_ n: Int) -> String {
-        n == 0 ? "Aucune fenêtre" : (n == 1 ? "1 fenêtre" : "\(n) fenêtres")
+        switch n {
+        case 0: return L10n.t(.windowsNone)
+        case 1: return L10n.t(.windowsOne)
+        default: return L10n.t(.windowsMany, n)
+        }
     }
 
     static func deskChromeTitle(_ chrome: DeskChromeState) -> String {
         switch chrome {
         case .managed(let kind, _): return kind.displayName
-        case .unmanaged: return "Arrêt"
-        case .daemonStopped: return "Daemon arrêté"
-        case .unavailable: return "Spaces indisponibles"
+        case .unmanaged: return L10n.t(.policyStop)
+        case .daemonStopped: return L10n.t(.daemonStopped)
+        case .unavailable: return L10n.t(.spacesUnavailable)
         }
     }
 }

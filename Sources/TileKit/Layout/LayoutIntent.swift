@@ -212,43 +212,55 @@ public struct LayoutIntent: Equatable, Sendable, Codable {
     // MARK: - Labels
 
     public var displayLabel: String {
+        displayLabel(language: AppLanguageStore.resolved())
+    }
+
+    public func displayLabel(language: TileKitLanguage) -> String {
         switch structure {
         case .main:
-            let side = edge.map(Self.edgePhrase) ?? "principal"
-            let prop = Self.ratioPhrase(ratio ?? 0.6)
+            let side = edge.map { Self.edgePhrase($0, language: language) } ?? L10n.t(.edgePrincipal, language: language)
+            let prop = Self.ratioPhrase(ratio ?? 0.6, language: language)
             return "\(side), \(prop)"
         case .center:
-            return "centré, \(Self.ratioPhrase(ratio ?? 0.6))"
+            return "\(L10n.t(.intentCentered, language: language)), \(Self.ratioPhrase(ratio ?? 0.6, language: language))"
         case .equal:
-            if columns == 3 { return "tiers égaux" }
-            return axis == .vertical ? "lignes égales" : "colonnes égales"
+            if columns == 3 { return L10n.t(.intentEqualThirds, language: language) }
+            return axis == .vertical
+                ? L10n.t(.intentEqualRows, language: language)
+                : L10n.t(.intentEqualColumns, language: language)
         case .grid:
-            return columns == 2 ? "quarts" : "grille"
+            return columns == 2
+                ? L10n.t(.intentQuarters, language: language)
+                : L10n.t(.intentGrid, language: language)
         case .bsp:
-            return "BSP"
+            return L10n.t(.intentBSP, language: language)
         case .focus:
-            return focusMode == .monocle ? "monocle" : "pile"
+            return focusMode == .monocle
+                ? L10n.t(.intentMonocle, language: language)
+                : L10n.t(.intentStack, language: language)
         case .free:
-            return freeMode == .unmanaged ? "non géré" : "flottant"
+            return freeMode == .unmanaged
+                ? L10n.t(.intentUnmanaged, language: language)
+                : L10n.t(.intentFloat, language: language)
         }
     }
 
-    private static func edgePhrase(_ edge: LayoutEdge) -> String {
+    private static func edgePhrase(_ edge: LayoutEdge, language: TileKitLanguage) -> String {
         switch edge {
-        case .left: return "à gauche"
-        case .right: return "à droite"
-        case .top: return "en haut"
-        case .bottom: return "en bas"
+        case .left: return L10n.t(.edgeLeft, language: language)
+        case .right: return L10n.t(.edgeRight, language: language)
+        case .top: return L10n.t(.edgeTop, language: language)
+        case .bottom: return L10n.t(.edgeBottom, language: language)
         }
     }
 
-    private static func ratioPhrase(_ ratio: Double) -> String {
-        if abs(ratio - 0.5) < 0.02 { return "½" }
-        if abs(ratio - (2.0 / 3.0)) < 0.02 { return "⅔" }
-        if abs(ratio - 0.22) < 0.02 { return "bande" }
-        if abs(ratio - 0.28) < 0.02 { return "bannière" }
-        if abs(ratio - 0.78) < 0.02 { return "large" }
-        if abs(ratio - 0.6) < 0.02 { return "⅗" }
+    private static func ratioPhrase(_ ratio: Double, language: TileKitLanguage) -> String {
+        if abs(ratio - 0.5) < 0.02 { return L10n.t(.ratioHalf, language: language) }
+        if abs(ratio - (2.0 / 3.0)) < 0.02 { return L10n.t(.ratioTwoThirds, language: language) }
+        if abs(ratio - 0.22) < 0.02 { return L10n.t(.ratioBand, language: language) }
+        if abs(ratio - 0.28) < 0.02 { return L10n.t(.ratioBanner, language: language) }
+        if abs(ratio - 0.78) < 0.02 { return L10n.t(.ratioWide, language: language) }
+        if abs(ratio - 0.6) < 0.02 { return L10n.t(.ratioThreeFifths, language: language) }
         let pct = Int((ratio * 100).rounded())
         return "\(pct)%"
     }

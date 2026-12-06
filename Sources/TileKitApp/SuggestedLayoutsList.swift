@@ -21,13 +21,13 @@ struct SuggestedLayoutsList: View {
         TileKitSectionCard(title: "Suggestions") {
             if model.previewWindowCount == 0 {
                 Text("Aucune fenêtre éligible — ouvre des apps sur ce Space, puis actualise.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .tkFont(.callout)
+                    .foregroundStyle(TileKitTheme.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if suggestions.isEmpty {
                 Text("Aucune suggestion compatible pour ce bureau.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .tkFont(.callout)
+                    .foregroundStyle(TileKitTheme.textSecondary)
             } else if compactRow {
                 HStack(spacing: 10) {
                     ForEach(Array(suggestions.enumerated()), id: \.element) { index, kind in
@@ -68,7 +68,7 @@ struct SuggestedLayoutsList: View {
                         aspectWidthOverHeight: model.workAreaAspect
                     )
                     Text("\(rank)")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .tkFont(size: 9, weight: .bold, design: .rounded)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
@@ -76,7 +76,7 @@ struct SuggestedLayoutsList: View {
                         .offset(x: 4, y: 4)
                 }
                 Text(model.intentLabel(for: kind))
-                    .font(.caption2.weight(.medium))
+                    .tkFont(.caption2, weight: .medium)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity)
@@ -118,8 +118,8 @@ struct SuggestedLayoutsList: View {
             HStack(spacing: 10) {
                 if showKeyCaps {
                     Text("\(rank)")
-                        .font(.system(.caption, design: .rounded).weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .tkFont(.caption, weight: .semibold, design: .rounded)
+                        .foregroundStyle(TileKitTheme.textPrimary)
                         .frame(width: 18, height: 18)
                         .background(TileKitTheme.mutedFill, in: RoundedRectangle(cornerRadius: 4))
                         .overlay(
@@ -140,10 +140,10 @@ struct SuggestedLayoutsList: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(model.intentLabel(for: kind))
-                            .font(.callout.weight(.semibold))
+                            .tkFont(.callout, weight: .semibold)
                         if showStatusLabels, isCurrent {
                             Text("Actuel")
-                                .font(.caption2.weight(.semibold))
+                                .tkFont(.caption2, weight: .semibold)
                                 .foregroundStyle(TileKitTheme.accent)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1)
@@ -151,15 +151,15 @@ struct SuggestedLayoutsList: View {
                         }
                     }
                     Text(reason)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                         .lineLimit(2)
                 }
 
                 Spacer(minLength: 0)
 
                 Image(systemName: "arrow.right")
-                    .font(.body.weight(.semibold))
+                    .tkFont(.body, weight: .semibold)
                     .foregroundStyle(TileKitTheme.accent.opacity(0.85))
             }
             .padding(.vertical, 6)

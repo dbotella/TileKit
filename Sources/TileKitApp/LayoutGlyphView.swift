@@ -32,10 +32,10 @@ struct LayoutGlyphView: View {
                         let cellW = max(2, w * cell.width - inset)
                         let cellH = max(2, h * cell.height - inset)
                         RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .fill(TileKitTheme.accent.opacity(0.78))
+                            .fill(cellFill)
                             .overlay(
                                 RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                    .strokeBorder(TileKitTheme.accent.opacity(0.95), lineWidth: 0.5)
+                                    .strokeBorder(cellStroke, lineWidth: 0.5)
                             )
                             .frame(width: cellW, height: cellH)
                             .position(
@@ -48,7 +48,7 @@ struct LayoutGlyphView: View {
             } else {
                 Image(systemName: thumbnail.kind == .unmanaged ? "slash.circle" : "rectangle.dashed")
                     .font(.title3)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(TileKitTheme.textSecondary)
             }
         }
         .frame(width: glyphWidth, height: max(44, glyphHeight))
@@ -58,16 +58,25 @@ struct LayoutGlyphView: View {
     }
 
     private var fillColor: Color {
-        if isSelected { return TileKitTheme.accent.opacity(0.16) }
-        if isFocused { return TileKitTheme.suggest.opacity(0.12) }
-        return TileKitTheme.mutedFill
+        if isSelected { return TileKitTheme.accent.opacity(0.22) }
+        if isFocused { return TileKitTheme.suggest.opacity(0.18) }
+        // Solid dark themes need a visible plate — mutedFill alone vanishes on black.
+        return TileKitTheme.cardFill
     }
 
     private var borderColor: Color {
-        // Orange = keyboard focus only. Active uses accent. Recommended has no special border.
         if isFocused { return TileKitTheme.suggest }
         if isSelected { return TileKitTheme.accent }
-        if isIncompatible { return Color.secondary.opacity(0.35) }
+        if isIncompatible { return TileKitTheme.textSecondary.opacity(0.45) }
         return TileKitTheme.border
+    }
+
+    /// Layout cells must stay readable on black panels (accent alone is too dim).
+    private var cellFill: Color {
+        TileKitTheme.textPrimary.opacity(0.88)
+    }
+
+    private var cellStroke: Color {
+        TileKitTheme.textPrimary.opacity(0.95)
     }
 }

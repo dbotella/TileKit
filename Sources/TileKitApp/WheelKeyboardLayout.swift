@@ -3,14 +3,34 @@ import CoreGraphics
 import Foundation
 import TileKit
 
-/// Resolves wheel key *labels* from the active TIS keyboard layout.
-/// Bindings always use physical ANSI WASD keycodes; AZERTY users see ZQSD.
+/// Resolves wheel key *labels*.
+/// Bindings always use physical ANSI WASD keycodes.
 enum WheelKeyboardLayout {
-    static func currentChrome() -> WheelKeyChrome {
-        let up = glyph(for: CGKeyCode(kVK_ANSI_W)) ?? "W"
-        let left = glyph(for: CGKeyCode(kVK_ANSI_A)) ?? "A"
-        let down = glyph(for: CGKeyCode(kVK_ANSI_S)) ?? "S"
-        let right = glyph(for: CGKeyCode(kVK_ANSI_D)) ?? "D"
+    static func currentChrome(
+        disposition: KeyboardDisposition = KeyboardDispositionStore.load(),
+        language: TileKitLanguage = AppLanguageStore.resolved()
+    ) -> WheelKeyChrome {
+        KeyboardDispositionStore.resolvedChrome(
+            disposition: disposition,
+            language: language,
+            liveFromTIS: resolveFromTIS()
+        )
+    }
+
+    /// Locale default disposition chrome (Settings preview).
+    static func disposition(for language: TileKitLanguage) -> WheelKeyChrome {
+        language.keyboardChrome
+    }
+
+    private static func resolveFromTIS() -> WheelKeyChrome? {
+        guard
+            let up = glyph(for: CGKeyCode(kVK_ANSI_W)),
+            let left = glyph(for: CGKeyCode(kVK_ANSI_A)),
+            let down = glyph(for: CGKeyCode(kVK_ANSI_S)),
+            let right = glyph(for: CGKeyCode(kVK_ANSI_D))
+        else {
+            return nil
+        }
         return WheelKeyChrome(
             up: up.uppercased(),
             left: left.uppercased(),

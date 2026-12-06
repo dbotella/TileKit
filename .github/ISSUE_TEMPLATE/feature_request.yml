@@ -1,0 +1,40 @@
+name: Feature request
+description: A concrete capability TileKit should gain
+title: "[feat] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For open-ended design chat, prefer [Discussions](https://github.com/dbotella/TileKit/discussions). Use this form when you have a specific ask.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is painful or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Ideal behavior. Mention CLI, daemon, or UI if you care which surface.
+    validations:
+      required: true
+  - type: dropdown
+    id: sip
+    attributes:
+      label: Would this require disabling SIP?
+      options:
+        - "No"
+        - "Maybe / unsure"
+        - "Yes (please explain why)"
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: Fits per-Space opt-in (does not force global tiling)
+        - label: Does not need network / telemetry

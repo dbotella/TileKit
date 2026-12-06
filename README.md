@@ -1,36 +1,71 @@
 # TileKit
 
-Native macOS window layout toolkit in Swift 6 — a yabai-class tiling engine with native Accessibility quality.
+[![Release](https://img.shields.io/github/v/release/dbotella/TileKit?include_prereleases&sort=semver)](https://github.com/dbotella/TileKit/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black.svg)](https://www.apple.com/macos/)
+[![Swift 6](https://img.shields.io/badge/Swift-6-F05138.svg)](https://swift.org)
+[![CI](https://github.com/dbotella/TileKit/actions/workflows/ci.yml/badge.svg)](https://github.com/dbotella/TileKit/actions/workflows/ci.yml)
 
-| Artifact | Name |
-|----------|------|
-| Library | `TileKit` |
-| CLI | `tilectl` |
-| Daemon | `tilekitd` |
-| App | `TileKitApp` (menu bar) |
+**yabai-class tiling for macOS — without disabling SIP.**
 
-**Status:** `0.19.0`
+Native Swift 6 toolkit: layout engine, CLI (`tilectl`), daemon (`tilekitd`), and a menu bar app with a layout selector and hold-to-choose wheel.
 
-## Product in one sentence
+<p align="center">
+  <img src="docs/media/selector.png" alt="TileKit layout selector" width="720" />
+</p>
 
-TileKit is a **per-Space, opt-in** layout manager: Spaces stay unmanaged until you choose a layout and a management policy (`Unmanaged`, `Once`, or `Dynamic`).
+## Why TileKit
+
+| | TileKit | Typical default |
+|---|---------|-----------------|
+| **SIP** | Stays on | Often disabled (yabai scripting addition) |
+| **Scope** | **Per-Space, opt-in** — unmanaged until you choose | Global “tile everything” |
+| **Policies** | `Unmanaged` · `Once` · `Dynamic` | One mode for the whole session |
+| **UI** | Menu bar selector + ⌃⌥ wheel + Settings | CLI / config only, or snap-only |
+| **Stack** | Public Accessibility first; SkyLight soft-fail | Private APIs required for core path |
+
+TileKit is for people who want serious multi-window layouts **and** a Mac that still feels like a Mac.
+
+## Features
+
+- **Layouts:** BSP, grid, columns/rows/thirds, main-pane family, stack, monocle, and more
+- **Preview → apply → undo** before you commit
+- **Dynamic tiling** via `tilekitd` when you opt a Space in
+- **⌃⌥ hold wheel** (Loop-style) with live preview and themes (Catppuccin, Material Ocean, Dracula, …)
+- **Sidebar Settings** — shortcuts catalogue, wheel, placement, desks, permissions, diagnostics
+- **No network, no telemetry, no Homebrew runtime deps** in the engine itself
+
+<p align="center">
+  <img src="docs/media/settings.png" alt="TileKit Settings — General" width="360" />
+  &nbsp;
+  <img src="docs/media/roue-et-gestes.png" alt="TileKit Settings — Wheel" width="360" />
+</p>
+<p align="center">
+  <img src="docs/media/raccourcis.png" alt="TileKit Settings — Shortcuts" width="360" />
+  &nbsp;
+  <img src="docs/media/apparence.png" alt="TileKit Settings — Appearance" width="360" />
+</p>
+
+> UI strings are mostly French today; full FR·EN String Catalogs are planned for 0.20.
 
 ## Requirements
 
 - macOS 14+
 - Xcode / Swift 6 toolchain
-- **Accessibility** trusted for the app (and Input Monitoring if you use global hotkeys)
+- **Accessibility** trusted for the app (and **Input Monitoring** if you use global hotkeys)
 
-No SIP changes. No network, telemetry, or external runtime dependencies.
+No SIP changes. Ad-hoc or local signing is enough for Accessibility once the binary’s code directory hash is stable.
 
-## Build & test
+## Quick start
 
 ```bash
+git clone https://github.com/dbotella/TileKit.git
+cd TileKit
 swift build
 swift test
 ```
 
-CLI after build:
+CLI:
 
 ```bash
 TILECTL="$(swift build --show-bin-path)/tilectl"
@@ -43,14 +78,27 @@ TILECTL="$(swift build --show-bin-path)/tilectl"
 "$TILECTL" service stop
 ```
 
-Menu bar app (debug binary):
+Menu bar app (debug binary from SPM):
 
 ```bash
 swift build --product TileKitApp
 open "$(swift build --show-bin-path)/TileKitApp"
 ```
 
-> Packaging a signed `TileKit.app` bundle is handled in the author’s private tree. Ad-hoc or local signing is enough for Accessibility once the binary’s code directory hash is stable.
+| Artifact | Name |
+|----------|------|
+| Library | `TileKit` |
+| CLI | `tilectl` |
+| Daemon | `tilekitd` |
+| App | `TileKitApp` (menu bar) |
+
+**Status:** `0.19.0` — first public cut. A signed `.app` / notarization pipeline is not shipped in this tree yet.
+
+## How it thinks
+
+1. Every Space starts **Unmanaged**.
+2. You pick a layout and a policy (`--once` or `--dynamic`) for the **current** Space only.
+3. Other Spaces stay untouched — coexistence with Rectangle, Raycast, system tiling, even yabai is intentional.
 
 ## Capabilities
 
@@ -61,42 +109,38 @@ open "$(swift build --show-bin-path)/TileKitApp"
 | Daemon + `apply --dynamic` / `off` | Working |
 | Menu bar selector, layout wheel, Settings | Working |
 
-## Limitations (current)
+## Limitations (honest)
 
-- **Localization** — UI is mostly French; English is partial. Full String Catalogs FR·EN are planned (0.20).
-- **Shortcut editing** — catalogue is read-only in Settings; per-binding record / disable comes later (0.21).
-- **Window ops hotkeys** — focus / swap / rotate exist on the CLI (`window` via daemon); built-in global chords for them are not wired yet (skhd / Karabiner workarounds).
-- **Multi-display recipes** — tiling works per Space/display geometry; remembered per-display desk layouts are not done.
+- **Localization** — UI mostly French; English partial (0.20).
+- **Shortcut editing** — catalogue is read-only; per-binding record / disable later (0.21).
+- **Window-ops hotkeys** — focus / swap / rotate exist on the CLI via daemon; built-in global chords not wired yet.
+- **Multi-display recipes** — geometry works; remembered per-display desk layouts not done.
 - **Scratchpad / subscribe / URL scheme** — not implemented.
-- **App icon** — Dock / template monochrome icon still partial.
-- **Packaging** — this public tree builds SPM products; a signed `.app` bundle / notarization pipeline is not shipped here.
-- **Private APIs** — Space membership uses soft-fail SkyLight bridges; capability degrades when symbols are unavailable. No SIP disable required.
-- **Sandbox / App Store** — not sandboxed; Accessibility (and optionally Input Monitoring) required. Not an App Store build.
+- **Packaging** — SPM products here; signed App Store–style bundle not in this mirror.
+- **Private APIs** — Space membership uses soft-fail SkyLight bridges; capability degrades when symbols are missing.
 
-## Inspirations
+## Inspirations (clean-room)
 
-Clean-room Swift — ideas and observable behavior only; **no vendored upstream sources** in this tree.
+Ideas and observable behavior only — **no vendored upstream sources**.
 
 | Project | License | What TileKit took |
 |---------|---------|-------------------|
-| [yabai](https://github.com/koekeishiya/yabai) | MIT | BSP / stacking mental model, Space-aware dynamic tiling, CLI/daemon split — **without** SIP or scripting addition |
-| [Rectangle](https://github.com/rxhanson/Rectangle) | MIT | AX `setFrame` discipline, coordinate spaces, snap / green-button placement metaphors |
-| [HotkeyClash](https://github.com/Wunderlandmedia/HotkeyClash) | GPL-2.0 | UX discipline only (verdict first, abnormal states, panel chrome) — **patterns rewritten**, never copied |
-| [Loop](https://github.com/MrKai77/Loop) | GPL-3.0 | Radial / hold-to-choose wheel as interaction model (extended here to multi-window layouts) |
-| [AeroSpace](https://github.com/nikitabobko/AeroSpace) | MIT | Proof that serious tiling is possible without disabling SIP; config-as-text ambition |
-| [Amethyst](https://github.com/ianyh/Amethyst) | MIT | Keyboard-cycled layouts, zero-config tiling baseline |
-| macOS Window Tiling (Sequoia+) | — | Coexistence: TileKit must not fight system halves/quarters; multi-window is the differentiator |
+| [yabai](https://github.com/koekeishiya/yabai) | MIT | BSP / stacking mental model, Space-aware dynamic tiling, CLI/daemon split — **without** SIP |
+| [Rectangle](https://github.com/rxhanson/Rectangle) | MIT | AX `setFrame` discipline, snap / green-button metaphors |
+| [HotkeyClash](https://github.com/Wunderlandmedia/HotkeyClash) | GPL-2.0 | UX discipline (verdict first, abnormal states) — patterns rewritten |
+| [Loop](https://github.com/MrKai77/Loop) | GPL-3.0 | Radial / hold-to-choose wheel as interaction model |
+| [AeroSpace](https://github.com/nikitabobko/AeroSpace) | MIT | Proof that serious tiling works with SIP on |
+| [Amethyst](https://github.com/ianyh/Amethyst) | MIT | Keyboard-cycled layouts, zero-config baseline |
+| macOS Window Tiling (Sequoia+) | — | Coexistence: don’t fight system halves/quarters |
 
-Theme palettes for the layout wheel also draw on common open palettes (**Catppuccin**, **Material Ocean**, **Dracula**), adapted for TileKit’s HUD.
+## Community
 
-## Engineering stance
+- [Discussions](https://github.com/dbotella/TileKit/discussions) — questions, setups, ideas
+- [Issues](https://github.com/dbotella/TileKit/issues) — bugs and concrete feature requests
+- [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
-- Prefer public APIs; SkyLight / private AX live behind soft-fail runtime bridges.
-- All Spaces unmanaged by default; `--once` only touches the current Space.
-- Documentation in this mirror stays minimal on purpose (README + changelog + license).
+If TileKit helps your desk, a ⭐ makes the project easier for others to find.
 
 ## License
 
 [MIT](LICENSE) — © 2026 Didier Botella \<didierbotella@duck.com\>.
-
-See [CHANGELOG.md](CHANGELOG.md) for release history.

@@ -1,0 +1,51 @@
+name: Bug report
+description: Something TileKit did wrong on your Mac
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks. Accessibility tools are environment-sensitive — the fields below save a lot of back-and-forth.
+  - type: input
+    id: version
+    attributes:
+      label: TileKit version
+      placeholder: "0.19.0"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: "15.2"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Expected vs actual. Include the Space policy (Unmanaged / Once / Dynamic) if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. tilectl doctor
+        2. …
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: tilectl doctor (optional)
+      description: Paste output if you can run it — redact anything personal.
+  - type: checkboxes
+    id: perms
+    attributes:
+      label: Permissions
+      options:
+        - label: Accessibility trusted for the TileKit binary I launched
+        - label: Input Monitoring trusted (if the bug involves global hotkeys / wheel)

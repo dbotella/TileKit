@@ -18,15 +18,16 @@ jobs:
           # Mac Studio — native Apple Silicon
           - name: macos-arm64
             runs-on: [self-hosted, macOS, ARM64]
-          # Intel Mac (macbook-lab) — native x86_64
+          # Intel — prefer macbook-lab (more powerful)
           - name: macos-x86_64
-            runs-on: [self-hosted, macOS, X64]
+            runs-on: [self-hosted, macOS, X64, macbook-lab]
     steps:
       - uses: actions/checkout@v4
 
       - name: Show Swift / arch
         run: |
           uname -m
+          hostname
           swift --version
 
       - name: Build

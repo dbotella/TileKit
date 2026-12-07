@@ -11,6 +11,64 @@ struct GeneralSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
+            TileKitSectionCard(title: L10n.t(.usageSection)) {
+                VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
+                    Text(L10n.t(.usageSectionDetail))
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Picker(L10n.t(.usageSection), selection: Binding(
+                        get: { model.derivedUsagePreset },
+                        set: { newValue in
+                            guard UsagePreset.choosable.contains(newValue) else { return }
+                            _ = model.requestUsagePreset(newValue)
+                        }
+                    )) {
+                        ForEach(UsagePreset.choosable) { preset in
+                            Text(usageTitle(preset)).tag(preset)
+                        }
+                        if model.derivedUsagePreset == .custom {
+                            Text(L10n.t(.usageCustom)).tag(UsagePreset.custom)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    Text(usageDetail(model.derivedUsagePreset))
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+
+                    if model.rectangleShortcutConflict,
+                       model.derivedUsagePreset == .placement
+                        || model.derivedUsagePreset == .both
+                        || model.derivedUsagePreset == .custom
+                    {
+                        TileKitCallout(
+                            symbol: "exclamationmark.triangle",
+                            title: L10n.t(.usageRectangleConflict),
+                            detail: model.competingWindowManagers.joined(separator: ", "),
+                            tint: TileKitTheme.warn
+                        )
+                    }
+                }
+            }
+            .alert(
+                L10n.t(.usageConfirmTitle),
+                isPresented: Binding(
+                    get: { model.usageConfirmManagedCount > 0 && !model.showUsageOnboarding },
+                    set: { if !$0 { model.cancelPendingUsagePreset() } }
+                )
+            ) {
+                Button(L10n.t(.usageConfirmDisable), role: .destructive) {
+                    model.confirmPendingUsagePreset()
+                }
+                Button(L10n.t(.usageCancel), role: .cancel) {
+                    model.cancelPendingUsagePreset()
+                }
+            } message: {
+                Text(L10n.t(.usageConfirmDetail, model.usageConfirmManagedCount))
+            }
+
             TileKitSectionCard(title: "Bureau courant") {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
                     LabeledContent("Titre affiché") {
@@ -27,7 +85,7 @@ struct GeneralSettingsView: View {
                         Spacer()
                     }
                     Text("Les noms restent locaux à TileKit. Mission Control ne change jamais.")
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
@@ -42,11 +100,11 @@ struct GeneralSettingsView: View {
                         )
                     )
                     Text("Désactivé par défaut. Utilise SMAppService — aucun LaunchAgent silencieux.")
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                     if let err = model.launchAtLogin.lastError {
                         Text(err)
-                            .font(.caption)
+                            .tkFont(.caption)
                             .foregroundStyle(TileKitTheme.danger)
                     }
                 }
@@ -55,10 +113,10 @@ struct GeneralSettingsView: View {
             TileKitSectionCard(title: "Barre de menus") {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
                     Text("TileKit tourne en accessoire : l’icône de barre de menus est toujours visible.")
-                        .font(.callout)
+                        .tkFont(.callout)
                         .foregroundStyle(TileKitTheme.textSecondary)
                     Text(model.spaceSummary)
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
@@ -67,8 +125,27 @@ struct GeneralSettingsView: View {
             nameDraft = model.primarySpaceID.flatMap { model.spaceNames.name(for: $0) } ?? ""
             nameSaved = false
             model.launchAtLogin.refresh()
+            model.refreshCompetingWindowManagers()
         }
         .onChange(of: nameDraft) { _, _ in nameSaved = false }
+    }
+
+    private func usageTitle(_ preset: UsagePreset) -> String {
+        switch preset {
+        case .placement: return L10n.t(.usagePlacement)
+        case .paving: return L10n.t(.usagePaving)
+        case .both: return L10n.t(.usageBoth)
+        case .custom: return L10n.t(.usageCustom)
+        }
+    }
+
+    private func usageDetail(_ preset: UsagePreset) -> String {
+        switch preset {
+        case .placement: return L10n.t(.usagePlacementDetail)
+        case .paving: return L10n.t(.usagePavingDetail)
+        case .both: return L10n.t(.usageBothDetail)
+        case .custom: return L10n.t(.usageCustomDetail)
+        }
     }
 }
 
@@ -90,14 +167,14 @@ struct AppearanceSettingsView: View {
                         }
                     }
                     Text(L10n.t(.languageDetail))
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
 
                     Text(L10n.t(.keyboardSection))
-                        .font(.callout.weight(.semibold))
+                        .tkFont(.callout, weight: .semibold)
                         .foregroundStyle(TileKitTheme.textPrimary)
                     Text(L10n.t(.keyboardDetail))
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
 
                     LazyVGrid(
@@ -116,7 +193,7 @@ struct AppearanceSettingsView: View {
                     }
 
                     Text("\(L10n.t(.keyboardActiveLabels)) · \(model.resolvedKeyboardChrome.homeRow)")
-                        .font(.caption2)
+                        .tkFont(.caption2)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
@@ -139,10 +216,10 @@ struct AppearanceSettingsView: View {
                         }
                     }
                     Text(model.wheelThemeSettings.preset.detail)
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                     Text(L10n.t(.themeAppliesEverywhere))
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                     AppChromeSwatchPreview(chrome: model.resolvedChrome)
                 }
@@ -152,7 +229,7 @@ struct AppearanceSettingsView: View {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
                     HStack {
                         Text(String(format: "×%.1f", model.panelTextScale))
-                            .font(TileKitTheme.monoFont())
+                            .tkFont(size: 11, weight: .semibold, design: .monospaced)
                             .frame(width: 48, alignment: .leading)
                         Slider(
                             value: Binding(
@@ -175,8 +252,8 @@ struct AppearanceSettingsView: View {
                         }
                         .help("Agrandir (⌘+)")
                     }
-                    Text("S’applique au sélecteur et aux panneaux. Respecte aussi ⌘+ / ⌘−.")
-                        .font(.caption)
+                    Text("S’applique au sélecteur, au Composer, aux Réglages et aux panneaux. Respecte aussi ⌘+ / ⌘−.")
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
@@ -184,10 +261,10 @@ struct AppearanceSettingsView: View {
             TileKitSectionCard(title: "Accessibilité système") {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
                     Text("« Réduire la transparence » et « Augmenter le contraste » forcent un fond opaque / Contraste élevé sur la roue.")
-                        .font(.callout)
+                        .tkFont(.callout)
                         .foregroundStyle(TileKitTheme.textSecondary)
                     Text("Les animations respectent « Réduire les animations ».")
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
@@ -211,13 +288,13 @@ struct KeyboardDispositionOption: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(disposition.displayName)
-                    .font(.caption.weight(.semibold))
+                    .tkFont(.caption, weight: .semibold)
                     .foregroundStyle(TileKitTheme.textPrimary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 KeyboardDispositionPreview(chrome: chrome)
                 Text(chrome.homeRow)
-                    .font(TileKitTheme.monoFont(0.9))
+                    .tkFont(size: 10, weight: .semibold, design: .monospaced)
                     .foregroundStyle(TileKitTheme.textSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -256,7 +333,7 @@ struct KeyboardDispositionPreview: View {
 
     private func keyCap(_ label: String) -> some View {
         Text(label)
-            .font(TileKitTheme.monoFont(1.0))
+            .tkFont(size: 11, weight: .semibold, design: .monospaced)
             .foregroundStyle(TileKitTheme.textPrimary)
             .frame(width: 28, height: 22)
             .background(TileKitTheme.cardFill, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
@@ -293,7 +370,7 @@ struct AppChromeSwatchPreview: View {
             Text(chrome.usesSystemMaterials
                  ? "Matériaux système (Clair / Sombre / Auto)."
                  : "Palette opaque — Clair/Sombre forcé pour ce préréglage.")
-                .font(.caption2)
+                .tkFont(.caption2)
                 .foregroundStyle(TileKitTheme.textSecondary)
         }
         .accessibilityElement(children: .combine)
@@ -307,7 +384,7 @@ struct AppChromeSwatchPreview: View {
                 .frame(width: 22, height: 22)
                 .overlay(Circle().strokeBorder(chrome.border, lineWidth: 1))
             Text(label)
-                .font(.caption2)
+                .tkFont(.caption2)
                 .foregroundStyle(chrome.textSecondary)
         }
     }
@@ -322,11 +399,50 @@ struct WheelSettingsView: View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
             TileKitSectionCard(title: "Activation") {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
-                    labeledFact("Accord", "Maintenir ⌃⌥ (~0,4 s)")
+                    Toggle(
+                        L10n.t(.wheelHoldToggle),
+                        isOn: Binding(
+                            get: { model.wheelHoldEnabled },
+                            set: { model.setWheelHoldEnabled($0) }
+                        )
+                    )
+                    Text(L10n.t(.wheelHoldToggleDetail))
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                    labeledFact("Pavage", "⌃⌥ (~0,4 s) — profil Pavage / Les deux")
                     labeledFact("Flick expert", "⌃⌥ + \(WheelKeyboardLayout.currentChrome().homeRow)")
-                    labeledFact("Coin d’écran", "Maintenir ~0,35 s → roue ancrée")
+                    labeledFact("Coin d’écran", "Maintenir ~0,35 s → roue pavage")
+
+                    Divider().padding(.vertical, 4)
+
+                    Toggle(
+                        L10n.t(.placementWheelHoldToggle),
+                        isOn: Binding(
+                            get: { model.placementWheelHoldEnabled },
+                            set: { model.setPlacementWheelHoldEnabled($0) }
+                        )
+                    )
+                    Text(L10n.t(.placementWheelHoldToggleDetail))
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                    labeledFact("Placement", "⌃⌥⇧ en Les deux · ⌃⌥ en Placement")
+                    labeledFact("Cycle", "R ou molette pendant la roue")
+
+                    Divider().padding(.vertical, 4)
+
+                    Toggle(
+                        L10n.t(.wheelSideDistinctionToggle),
+                        isOn: Binding(
+                            get: { model.wheelSideDistinctionEnabled },
+                            set: { model.setWheelSideDistinctionEnabled($0) }
+                        )
+                    )
+                    Text(L10n.t(.wheelSideDistinctionDetail))
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+
                     Text("Délais et zone morte ne sont pas encore réglables — valeurs figées volontairement.")
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                         .padding(.top, 4)
                 }
@@ -335,7 +451,7 @@ struct WheelSettingsView: View {
             TileKitSectionCard(title: "Opacités de la roue") {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
                     Text("Le préréglage de couleurs se règle dans Apparence (toute l’app). Ici : densités de fond et d’aperçu.")
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
 
                     HStack {
@@ -364,7 +480,7 @@ struct WheelSettingsView: View {
                     }
 
                     Text("Si « Réduire la transparence » ou « Augmenter le contraste » est actif, le fond devient opaque / Contraste élevé d’office.")
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
 
                     WheelThemeMiniPreview(theme: model.resolvedWheelTheme)
@@ -381,9 +497,9 @@ struct WheelSettingsView: View {
             Spacer()
             Text(value)
                 .foregroundStyle(TileKitTheme.textSecondary)
-                .font(TileKitTheme.monoFont())
+                .tkFont(size: 11, weight: .semibold, design: .monospaced)
         }
-        .font(.callout)
+        .tkFont(.callout)
     }
 }
 
@@ -415,8 +531,49 @@ struct WheelThemeMiniPreview: View {
 struct PlacementSettingsView: View {
     @Bindable var model: AppModel
 
+    private var chrome: WheelKeyChrome { WheelKeyboardLayout.currentChrome() }
+
+    private var pavingEntries: [KeybindingEntry] {
+        KeybindingCatalog.entries(chrome: chrome).filter { $0.category == .paving }
+    }
+
+    private var positioningEntries: [KeybindingEntry] {
+        KeybindingCatalog.entries(chrome: chrome).filter {
+            $0.category == .positioning && $0.placementAction != nil
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
+            Text(L10n.t(.placementCompatSubtitle))
+                .tkFont(.callout)
+                .foregroundStyle(TileKitTheme.textSecondary)
+
+            TileKitSectionCard(title: L10n.t(.placementShowInMenu)) {
+                VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
+                    Toggle(
+                        L10n.t(.placementShowInMenu),
+                        isOn: Binding(
+                            get: { model.showPlacementInMenu },
+                            set: { model.setShowPlacementInMenu($0) }
+                        )
+                    )
+                    Text(L10n.t(.placementShowInMenuDetail))
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                }
+            }
+
+            TileKitCallout(
+                symbol: "info.circle",
+                title: "Raccourcis opt-in",
+                detail: "Chaque interrupteur arme le raccourci global ⌃⌥. Le menu liste toujours les actions (grisé sans fenêtre cible). « Appliquer une fois » et « Copier la commande » restent disponibles ici.",
+                tint: TileKitTheme.accent
+            )
+
+            placementBlock(title: L10n.t(.kbCatPaving), entries: pavingEntries, showApply: true)
+            placementBlock(title: L10n.t(.kbCatPositioning), entries: positioningEntries, showApply: false)
+
             TileKitSectionCard(title: "Bouton vert") {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
                     Toggle(
@@ -427,24 +584,13 @@ struct PlacementSettingsView: View {
                         )
                     )
                     Text("Remplace le plein écran par une maximisation dans la zone de travail visible. Option + clic conserve le zoom système. Nécessite Accessibilité.")
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
 
-            TileKitSectionCard(title: "Snaps une fenêtre") {
+            TileKitSectionCard(title: "Autres gestionnaires") {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
-                    Toggle(
-                        "Raccourcis style Rectangle (⌃⌥←…)",
-                        isOn: Binding(
-                            get: { model.rectangleSnapsEnabled },
-                            set: { model.setRectangleSnapsEnabled($0) }
-                        )
-                    )
-                    Text("Désactivé par défaut. Quand c’est off, ⌃⌥← repasse à macOS. Quand c’est on : moitiés, Z plein écran, C centre, U/I/J/K quarts, E/F/G tiers — jamais ⏎ ni 1/2/3 (M = principale).")
-                        .font(.caption)
-                        .foregroundStyle(TileKitTheme.textSecondary)
-
                     if model.competingWindowManagers.isEmpty {
                         TileKitStatusPill(title: "Aucun autre gestionnaire détecté", kind: .ok, symbol: "checkmark.circle")
                     } else {
@@ -456,6 +602,115 @@ struct PlacementSettingsView: View {
                     }
                     Button("Rescanner") { model.refreshCompetingWindowManagers() }
                         .controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private func placementBlock(title: String, entries: [KeybindingEntry], showApply: Bool) -> some View {
+        VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
+            Text(title.uppercased())
+                .tkFont(.caption, weight: .bold)
+                .foregroundStyle(TileKitTheme.textSecondary)
+
+            VStack(spacing: 0) {
+                ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                    placementRow(entry, showApply: showApply)
+                    if index < entries.count - 1 {
+                        Divider().opacity(0.35)
+                    }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .background(TileKitTheme.cardFill)
+            .clipShape(RoundedRectangle(cornerRadius: TileKitTheme.cardRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: TileKitTheme.cardRadius, style: .continuous)
+                    .stroke(TileKitTheme.border, lineWidth: 1)
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func placementRow(_ entry: KeybindingEntry, showApply: Bool) -> some View {
+        if let action = entry.placementAction {
+            HStack(alignment: .center, spacing: 12) {
+                if action.defaultKeys.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.action)
+                            .tkFont(.callout)
+                            .foregroundStyle(TileKitTheme.textPrimary)
+                        keyTokens(entry)
+                    }
+                    Spacer(minLength: 8)
+                } else {
+                    Toggle(
+                        isOn: Binding(
+                            get: { model.isPlacementEnabled(action) },
+                            set: { model.setPlacementEnabled(action, $0) }
+                        )
+                    ) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(entry.action)
+                                .tkFont(.callout)
+                                .foregroundStyle(TileKitTheme.textPrimary)
+                            keyTokens(entry)
+                        }
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .help(L10n.t(.placementToggleShortcutHelp))
+                }
+
+                if showApply, action.onceLayout != nil {
+                    Button(L10n.t(.placementApplyOnce)) {
+                        model.capturePlacementTarget()
+                        model.applyPlacementOnce(action)
+                    }
+                    .controlSize(.small)
+                    .disabled(model.isBusy)
+                    .help(action.tilectlOnceCommand ?? L10n.t(.placementApplyOnce))
+
+                    if action.tilectlOnceCommand != nil {
+                        Button(L10n.t(.placementCopyCLI)) {
+                            model.copyPlacementCLI(action)
+                        }
+                        .controlSize(.small)
+                        .help(action.tilectlOnceCommand ?? "")
+                    }
+                }
+            }
+            .padding(.vertical, 8)
+            .accessibilityElement(children: .combine)
+        } else {
+            // Dynamic tiling links (wheel / grid) — not toggles.
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(entry.action)
+                        .tkFont(.callout)
+                        .foregroundStyle(TileKitTheme.textPrimary)
+                    Text(L10n.t(.kbCatPaving))
+                        .tkFont(.caption2, weight: .semibold)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                }
+                Spacer(minLength: 8)
+                keyTokens(entry)
+            }
+            .padding(.vertical, 8)
+        }
+    }
+
+    @ViewBuilder
+    private func keyTokens(_ entry: KeybindingEntry) -> some View {
+        if entry.isUnassigned {
+            Text(L10n.t(.kbUnassigned))
+                .tkFont(.caption2)
+                .foregroundStyle(TileKitTheme.textSecondary)
+        } else {
+            HStack(spacing: 4) {
+                ForEach(Array(entry.keys.enumerated()), id: \.offset) { _, token in
+                    TileKitKeyCap(label: token)
                 }
             }
         }
@@ -496,7 +751,7 @@ struct TilingSettingsView: View {
                         )
                     }
                     Text("Appliqués aux nouvelles dispositions et au daemon pour le Space courant.")
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
@@ -510,7 +765,7 @@ struct TilingSettingsView: View {
                         Text(model.activeKind?.rawValue ?? "—")
                     }
                     Text(model.spaceSummary)
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
@@ -535,9 +790,9 @@ struct DesksSettingsView: View {
                             HStack(alignment: .top) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(recipe.name)
-                                        .font(.body.weight(.medium))
+                                        .tkFont(.body, weight: .medium)
                                     Text("\(recipe.layout) · \(recipe.mainApp ?? "frontmost") · \(recipe.slots.count) cellules")
-                                        .font(.caption)
+                                        .tkFont(.caption)
                                         .foregroundStyle(TileKitTheme.textSecondary)
                                 }
                                 Spacer()
@@ -576,7 +831,7 @@ struct ApplicationsSettingsView: View {
                         Text(model.mainAppLabel)
                     }
                     Text("Change l’app principale depuis la roue (Tab) ou la grille (⌥↑↓). Les règles flottantes / excluses arriveront plus tard.")
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
@@ -604,7 +859,7 @@ struct PermissionsSettingsView: View {
                     }
 
                     Text("TileKit déplace les fenêtres via l’API Accessibilité. Sans cette autorisation, le tiling et les snaps restent inactifs.")
-                        .font(.callout)
+                        .tkFont(.callout)
                         .foregroundStyle(TileKitTheme.textSecondary)
 
                     if !model.accessibilityTrusted {
@@ -653,7 +908,7 @@ struct DiagnosticsSettingsView: View {
                         Button("Actualiser") { model.refresh(force: true) }
                     }
                     Text("Version \(TileKitVersion.string)")
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
@@ -668,11 +923,11 @@ struct DiagnosticsSettingsView: View {
                         )
                     )
                     Text("Coupe le tap ⌃⌥, le hotkey ⌃⌥T et le bouton vert. Utile si un caractère semble bloqué.")
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                     if !ModifierHoldMonitor.shared.isEnabled, let err = ModifierHoldMonitor.shared.lastError {
                         Text(err)
-                            .font(.caption)
+                            .tkFont(.caption)
                             .foregroundStyle(TileKitTheme.danger)
                     }
                 }
@@ -690,7 +945,7 @@ struct DiagnosticsSettingsView: View {
                         Accessibility: \(model.accessibilityTrusted)
                         Daemon: \(model.daemonRunning)
                         Suspended: \(model.inputInterceptionSuspended)
-                        Snaps: \(model.rectangleSnapsEnabled)
+                        Positioning: \(model.anyPositioningEnabled)
                         Gap: \(model.gap) Ratio: \(model.ratio)
                         Status: \(model.spaceSummary)
                         """
@@ -717,33 +972,44 @@ struct AboutSettingsView: View {
                         .fill(TileKitTheme.accent.gradient)
                         .frame(width: 72, height: 72)
                     Image(systemName: "rectangle.split.3x3")
-                        .font(.system(size: 30, weight: .semibold))
+                        .tkFont(size: 30, weight: .semibold)
                         .foregroundStyle(.white)
                 }
                 .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("TileKit")
-                        .font(.title.weight(.semibold))
+                        .tkFont(.title, weight: .semibold)
                     Text("Version \(TileKitVersion.string)")
                         .foregroundStyle(TileKitTheme.textSecondary)
                     Text("Gestionnaire de fenêtres natif pour macOS — tiling dynamique, roue et bureaux.")
-                        .font(.callout)
+                        .tkFont(.callout)
                         .foregroundStyle(TileKitTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
-            TileKitSectionCard(title: "Licence") {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("MIT License")
-                        .font(.body.weight(.medium))
-                    Text("© 2026 Didier Botella")
+            TileKitSectionCard(title: L10n.t(.aboutLicenses)) {
+                VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("MIT License")
+                            .tkFont(.body, weight: .medium)
+                        Text("© 2026 Didier Botella")
+                            .foregroundStyle(TileKitTheme.textSecondary)
+                        Text("didierbotella@duck.com")
+                            .tkFont(.caption)
+                            .foregroundStyle(TileKitTheme.textSecondary)
+                            .textSelection(.enabled)
+                    }
+                    Divider().opacity(0.35)
+                    Text(L10n.t(.aboutLicenseRectangle))
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
-                    Text("didierbotella@duck.com")
-                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(L10n.t(.aboutLicenseYabai))
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
-                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -752,7 +1018,7 @@ struct AboutSettingsView: View {
                     Button("Afficher les raccourcis…") { model.showDiscoverySheet = true }
                         .keyboardShortcut("/", modifiers: .command)
                     Text("Pas de télémétrie ni de compte.")
-                        .font(.caption)
+                        .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }

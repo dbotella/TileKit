@@ -17,6 +17,10 @@ public enum WindowOpsAction: Equatable, Sendable {
     /// Pin (+ place unless pinOnly). `promote` parses to `main(pinOnly: false)`.
     case main(pinOnly: Bool)
     case mainClear
+    /// Detach window from dynamic tiling (floats; siblings reflow).
+    case float
+    /// Return a floated window to dynamic tiling.
+    case unfloat
 }
 
 public struct WindowOpsReport: Equatable, Sendable {
@@ -205,9 +209,9 @@ public enum WindowOpsService {
             message = ok ? "mirrored horizontal" : "mirror failed"
             needsGeometryFlush = ok
 
-        case .main, .mainClear:
+        case .main, .mainClear, .float, .unfloat:
             ok = false
-            message = "main requires daemon-managed Space (or implement --once pin locally)"
+            message = "\(describe(action)) requires daemon-managed Space"
             needsGeometryFlush = false
         }
 
@@ -293,6 +297,10 @@ public enum WindowOpsService {
             return .main(pinOnly: false)
         case "mainClear", "main-clear":
             return .mainClear
+        case "float", "--float":
+            return .float
+        case "unfloat", "--unfloat":
+            return .unfloat
         default:
             throw TilectlParseError.unknownCommand("window \(first)")
         }

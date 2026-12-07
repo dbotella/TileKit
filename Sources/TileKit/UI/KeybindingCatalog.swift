@@ -38,7 +38,8 @@ public enum KeybindingContext: String, Sendable, Equatable, CaseIterable, Identi
 
 /// Semantic grouping for Settings browse (independent of activation context).
 public enum KeybindingCategory: String, Sendable, Equatable, CaseIterable, Identifiable {
-    case placement
+    case paving
+    case positioning
     case organization
     case wheel
     case navigation
@@ -48,7 +49,8 @@ public enum KeybindingCategory: String, Sendable, Equatable, CaseIterable, Ident
 
     public var title: String {
         switch self {
-        case .placement: return L10n.t(.kbCatPlacement)
+        case .paving: return L10n.t(.kbCatPaving)
+        case .positioning: return L10n.t(.kbCatPositioning)
         case .organization: return L10n.t(.kbCatOrganization)
         case .wheel: return L10n.t(.kbCatWheel)
         case .navigation: return L10n.t(.kbCatNavigation)
@@ -63,28 +65,37 @@ public struct KeybindingEntry: Identifiable, Equatable, Sendable {
     public var category: KeybindingCategory
     public var keys: [String]
     public var action: String
+    /// When set, Settings may show an enable toggle bound to `PlacementBindingStore`.
+    public var placementAction: PlacementAction?
 
     public init(
         id: String,
         context: KeybindingContext,
         category: KeybindingCategory,
         keys: [String],
-        action: String
+        action: String,
+        placementAction: PlacementAction? = nil
     ) {
         self.id = id
         self.context = context
         self.category = category
         self.keys = keys
         self.action = action
+        self.placementAction = placementAction
     }
 
     public var keysLabel: String {
-        keys.joined(separator: " ")
+        if isUnassigned { return L10n.t(.kbUnassigned) }
+        return keys.joined(separator: " ")
     }
 
     public var scopeLabel: String {
         context.isContextual ? L10n.t(.kbScopeContextual) : L10n.t(.kbScopeGlobal)
     }
+
+    public var isToggleable: Bool { placementAction != nil }
+
+    public var isUnassigned: Bool { keys.isEmpty && placementAction != nil }
 }
 
 public struct KeybindingGroup: Equatable, Sendable {
@@ -116,25 +127,48 @@ public enum KeybindingCatalog {
             _ id: String,
             _ context: KeybindingContext,
             _ category: KeybindingCategory,
-            _ keys: [String]
+            _ keys: [String],
+            placement: PlacementAction? = nil
         ) -> KeybindingEntry {
             KeybindingEntry(
                 id: id,
                 context: context,
                 category: category,
                 keys: keys,
-                action: L10n.keybindingAction(id, chrome: chrome)
+                action: L10n.keybindingAction(id, chrome: chrome),
+                placementAction: placement
             )
         }
 
-        return [
+        var result: [KeybindingEntry] = [
             entry("global.wheel", .global, .organization, ["⌃⌥"]),
+            entry("global.placementWheel", .global, .positioning, ["⌃⌥", "⇧"]),
             entry("global.grid", .global, .organization, ["⌃⌥", "T"]),
-            entry("global.passthrough", .global, .placement, ["⌃⌥", "←→↑↓"]),
-            entry("global.rectOptIn", .global, .placement, ["Réglages"]),
-            entry("global.mainPin", .global, .placement, ["⌃⌥", "M"]),
+            entry("global.passthrough", .global, .positioning, ["⌃⌥", "←→↑↓"]),
+            entry("global.mainPin", .global, .organization, ["⌃⌥", "M"]),
+            entry("global.stopTiling", .global, .organization, ["⌃⌥", "O"]),
             entry("global.cornerDrag", .global, .organization, ["Glisser → coin"]),
+        ]
 
+        // Paving: once layouts + links to dynamic tiling.
+        for action in PlacementAction.pavingCases {
+            result.append(
+                entry(action.catalogID, .global, .paving, action.defaultKeys, placement: action)
+            )
+        }
+        result.append(contentsOf: [
+            entry("placement.dynamicWheel", .global, .paving, ["⌃⌥"]),
+            entry("placement.dynamicGrid", .global, .paving, ["⌃⌥", "T"]),
+        ])
+
+        // Positioning: one entry per snap.
+        for action in PlacementAction.positioningCases {
+            result.append(
+                entry(action.catalogID, .global, .positioning, action.defaultKeys, placement: action)
+            )
+        }
+
+        result.append(contentsOf: [
             entry("wheel.grid", .wheel, .wheel, [chrome.up]),
             entry("wheel.main", .wheel, .wheel, [chrome.left]),
             entry("wheel.bsp", .wheel, .wheel, [chrome.down]),
@@ -167,8 +201,10 @@ public enum KeybindingCatalog {
             entry("app.textUp", .app, .application, ["⌘", "+"]),
             entry("app.textDown", .app, .application, ["⌘", "−"]),
             entry("app.fill", .app, .application, ["Remplir…"]),
-            entry("app.greenOption", .app, .placement, ["⌥", "+ bouton vert"]),
-        ]
+            entry("app.greenOption", .app, .positioning, ["⌥", "+ bouton vert"]),
+        ])
+
+        return result
     }
 
     public static func grouped(chrome: WheelKeyChrome = .azerty) -> [KeybindingGroup] {

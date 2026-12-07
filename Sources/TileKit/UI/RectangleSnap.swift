@@ -53,10 +53,12 @@ public enum RectangleSnap {
             return LayoutRect(x: area.x, y: area.y, width: w * 0.5, height: h)
         case .rightHalf:
             return LayoutRect(x: area.x + w * 0.5, y: area.y, width: w * 0.5, height: h)
+        // Work area is CG / AX global space (origin top-left, y grows down) —
+        // same as LayoutEngine.mainTop. Do not use AppKit bottom-left Y-up here.
         case .topHalf:
-            return LayoutRect(x: area.x, y: area.y + h * 0.5, width: w, height: h * 0.5)
-        case .bottomHalf:
             return LayoutRect(x: area.x, y: area.y, width: w, height: h * 0.5)
+        case .bottomHalf:
+            return LayoutRect(x: area.x, y: area.y + h * 0.5, width: w, height: h * 0.5)
         case .maximize:
             return area
         case .center:
@@ -69,13 +71,13 @@ public enum RectangleSnap {
                 height: ch
             )
         case .topLeft:
-            return LayoutRect(x: area.x, y: area.y + h * 0.5, width: w * 0.5, height: h * 0.5)
-        case .topRight:
-            return LayoutRect(x: area.x + w * 0.5, y: area.y + h * 0.5, width: w * 0.5, height: h * 0.5)
-        case .bottomLeft:
             return LayoutRect(x: area.x, y: area.y, width: w * 0.5, height: h * 0.5)
-        case .bottomRight:
+        case .topRight:
             return LayoutRect(x: area.x + w * 0.5, y: area.y, width: w * 0.5, height: h * 0.5)
+        case .bottomLeft:
+            return LayoutRect(x: area.x, y: area.y + h * 0.5, width: w * 0.5, height: h * 0.5)
+        case .bottomRight:
+            return LayoutRect(x: area.x + w * 0.5, y: area.y + h * 0.5, width: w * 0.5, height: h * 0.5)
         case .firstThird:
             return LayoutRect(x: area.x, y: area.y, width: w / 3, height: h)
         case .centerThird:
@@ -132,9 +134,9 @@ public enum RectangleSnap {
         case .rightHalf:
             return LayoutRect(x: area.x + w * (1 - r), y: area.y, width: w * r, height: h)
         case .topHalf:
-            return LayoutRect(x: area.x, y: area.y + h * (1 - r), width: w, height: h * r)
-        case .bottomHalf:
             return LayoutRect(x: area.x, y: area.y, width: w, height: h * r)
+        case .bottomHalf:
+            return LayoutRect(x: area.x, y: area.y + h * (1 - r), width: w, height: h * r)
         default:
             return frame(for: action, in: area)
         }

@@ -87,6 +87,11 @@ final class LayoutWheelController {
         ModifierHoldMonitor.shared.onMainPin = { [weak self] in
             self?.model?.pinFrontmostAsMain()
         }
+        ModifierHoldMonitor.shared.onStopTiling = { [weak self] in
+            self?.end(apply: false)
+            PlacementWheelController.shared.endWithoutApply()
+            self?.model?.off(all: false)
+        }
         ModifierHoldMonitor.shared.onCornerDragDwell = { [weak self] in
             self?.begin(cornerDrag: true)
         }
@@ -112,7 +117,7 @@ final class LayoutWheelController {
         keyChrome = WheelKeyboardLayout.currentChrome()
         if let model {
             if ModifierHoldMonitor.shared.isEnabled {
-                model.hotkeyStatus = keyChrome.statusChip
+                model.refreshHotkeyStatusChip()
             } else if let err = ModifierHoldMonitor.shared.lastError {
                 model.lastMessage = err
             }
@@ -122,6 +127,7 @@ final class LayoutWheelController {
     func stopMonitor() {
         ModifierHoldMonitor.shared.stop()
         end(apply: false)
+        PlacementWheelController.shared.endWithoutApply()
     }
 
     /// Used by ⌃⌥T so the panel opens without applying a wheel layout.
@@ -168,6 +174,8 @@ final class LayoutWheelController {
             modeBanner = "Glisser coin → vise un pétale, relâche"
         } else if Self.corner(near: pointer) != nil {
             modeBanner = "Coin → roue ancrée"
+        } else {
+            modeBanner = L10n.t(.pavingWheelBanner)
         }
         LayoutWheelShieldController.shared.show()
         helpOrigin = pointer
@@ -204,7 +212,8 @@ final class LayoutWheelController {
 
     private func applyRectangleSnap(_ action: RectangleSnapAction) {
         guard let model else { return }
-        guard model.rectangleSnapsEnabled else { return }
+        let placement = PlacementAction.from(snap: action)
+        guard model.isPlacementEnabled(placement) else { return }
         guard !model.isBusy else {
             model.lastMessage = "Opération déjà en cours — snap ignoré"
             return
@@ -214,11 +223,28 @@ final class LayoutWheelController {
             return
         }
         do {
-            let report = try RectangleSnapService.apply(action)
+            let managed: Bool = {
+                if let space = model.activeManaged {
+                    let p = space.policy.lowercased()
+                    return p != "unmanaged" && p != "off" && !p.isEmpty
+                }
+                return false
+            }()
+            let report = try PlacementApplyService.apply(
+                placement,
+                config: LayoutConfig(gap: model.gap, padding: .zero, mainRatio: model.ratio),
+                spaceManaged: managed
+            )
             recordGesture("snap.\(action.rawValue)")
-            model.lastMessage = RectangleSnap.displayLabel(for: action)
+            var message = PlacementApplyService.displayLabel(for: placement)
+            if report.mode == .managedMain, report.success {
+                message += " · " + L10n.t(.placementPromotedHint)
+            }
+            model.lastMessage = message
             model.lastError = report.success ? "" : (report.detail ?? "Snap failed")
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            if report.success {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
             model.refreshSync(force: true)
         } catch {
             model.lastError = UserFacingCopy.applyFailure("\(error)")

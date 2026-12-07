@@ -53,9 +53,7 @@ final class InputInterceptionController {
             resumeIfAllowed()
             if announce {
                 model?.lastMessage = "Interception clavier rétablie"
-                if ModifierHoldMonitor.shared.isEnabled {
-                    model?.hotkeyStatus = WheelKeyboardLayout.currentChrome().statusChip
-                }
+                model?.refreshHotkeyStatusChip()
             }
         }
         model?.inputInterceptionSuspended = suspended

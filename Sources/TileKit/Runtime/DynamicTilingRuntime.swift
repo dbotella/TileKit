@@ -17,6 +17,8 @@ public final class DynamicTilingRuntime: @unchecked Sendable {
         var windowCount: Int = 0
         /// Stable slot order: only membership changes move windows between cells.
         var stickyOrder = StickyWindowOrder()
+        /// Windows detached by placement compass (excluded from tiling until unfloat).
+        var floatingWindowIDs: Set<UInt32> = []
     }
 
     public let events = YabaiEventLoop()
@@ -199,6 +201,49 @@ public final class DynamicTilingRuntime: @unchecked Sendable {
             }
         } else {
             targetedID = nil
+        }
+
+        if case .float = action {
+            let focusID = targetedID
+                ?? eligible.first(where: { $0.pid == frontPID })?.id
+                ?? session.stickyOrder.ids.first
+            guard let focusID else {
+                return WindowOpResult(ok: false, message: "no window to float", spaceID: spaceID)
+            }
+            session.floatingWindowIDs.insert(focusID)
+            session.stickyOrder = StickyWindowOrder(
+                ids: session.stickyOrder.ids.filter { $0 != focusID }
+            )
+            if let bsp = session.bsp {
+                _ = bsp.remove(focusID)
+            }
+            sessions[spaceID] = session
+            scheduleReconcile()
+            reconcileAllUnlocked()
+            return WindowOpResult(
+                ok: true,
+                message: "floated \(focusID)",
+                focusedWindowID: focusID,
+                spaceID: spaceID
+            )
+        }
+
+        if case .unfloat = action {
+            let focusID = targetedID
+                ?? eligible.first(where: { $0.pid == frontPID })?.id
+            guard let focusID else {
+                return WindowOpResult(ok: false, message: "no window to unfloat", spaceID: spaceID)
+            }
+            session.floatingWindowIDs.remove(focusID)
+            sessions[spaceID] = session
+            scheduleReconcile()
+            reconcileAllUnlocked()
+            return WindowOpResult(
+                ok: true,
+                message: "unfloated \(focusID)",
+                focusedWindowID: focusID,
+                spaceID: spaceID
+            )
         }
 
         if case .mainClear = action {
@@ -433,7 +478,7 @@ public final class DynamicTilingRuntime: @unchecked Sendable {
             needsFlush = true
             session.stickyOrder = StickyWindowOrder(ids: bsp.orderedWindowIDs())
 
-        case .main, .mainClear:
+        case .main, .mainClear, .float, .unfloat:
             break // handled above
         }
 
@@ -623,7 +668,12 @@ public final class DynamicTilingRuntime: @unchecked Sendable {
             let eligible = windowsReport.windows.filter {
                 $0.eligibility == .eligible
                     && ($0.spaceIDs?.contains(spaceID) == true || ($0.onCurrentSpace == true && SpaceDiscovery.currentSpaceIDs(from: spaces).contains(spaceID)))
+                    && !session.floatingWindowIDs.contains($0.id)
             }
+
+            // Drop floated IDs that no longer exist.
+            let liveIDs = Set(windowsReport.windows.map(\.id))
+            session.floatingWindowIDs = session.floatingWindowIDs.intersection(liveIDs)
 
             // If we cannot confirm membership for any candidate, skip mutations for this Space.
             let uncertain = windowsReport.windows.contains {

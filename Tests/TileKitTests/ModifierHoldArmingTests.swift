@@ -87,12 +87,16 @@ struct ModifierHoldArmingTests {
         #expect(arm.shouldConsumeKeys == true)
     }
 
-    @Test("suppress after apply ignores modifier release")
+    @Test("suppress after apply clears to idle on release so next hold can arm")
     func suppressAfterApply() {
         var arm = ModifierHoldArming()
         _ = arm.modifiersChanged(active: true)
         _ = arm.delayElapsed()
         arm.suppressAfterApply()
+        #expect(arm.phase == .suppressed)
         #expect(arm.modifiersChanged(active: false) == .none)
+        #expect(arm.phase == .idle)
+        #expect(arm.modifiersChanged(active: true) == .scheduleBegin)
+        #expect(arm.phase == .armed)
     }
 }

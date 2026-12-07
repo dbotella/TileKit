@@ -65,16 +65,16 @@ struct TileKitCallout: View {
         let tint = self.tint ?? TileKitTheme.accent
         HStack(alignment: .top, spacing: TileKitTheme.spaceS) {
             Image(systemName: symbol)
-                .font(.callout)
+                .tkFont(.callout)
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(TileKitTheme.sectionFont(scale))
+                    .tkFont(.subheadline, weight: .semibold)
                     .foregroundStyle(tint)
                 Text(detail)
-                    .font(TileKitTheme.bodyFont(scale))
+                    .tkFont(.callout)
                     .foregroundStyle(TileKitTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -94,7 +94,7 @@ struct TileKitSectionCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
-                .font(TileKitTheme.sectionFont(scale))
+                .tkFont(.subheadline, weight: .semibold)
                 .foregroundStyle(TileKitTheme.textPrimary)
                 .padding(.horizontal, 4)
                 .padding(.bottom, TileKitTheme.spaceS)
@@ -122,8 +122,7 @@ struct TileKitStatusPill: View {
 
     var body: some View {
         Label(title, systemImage: symbol)
-            .font(TileKitTheme.captionFont())
-            .fontWeight(.semibold)
+            .tkFont(.caption, weight: .semibold)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .foregroundStyle(foreground)
@@ -146,7 +145,7 @@ struct TileKitKeyCap: View {
 
     var body: some View {
         Text(label)
-            .font(TileKitTheme.monoFont())
+            .tkFont(size: 11, weight: .semibold, design: .monospaced)
             .foregroundStyle(TileKitTheme.textPrimary)
             .padding(.horizontal, label.count > 3 ? 6 : 7)
             .padding(.vertical, 3)
@@ -169,14 +168,14 @@ struct TileKitEmptyState: View {
     var body: some View {
         VStack(spacing: TileKitTheme.spaceM) {
             Image(systemName: symbol)
-                .font(.system(size: 36, weight: .light))
+                .tkFont(size: 36, weight: .light)
                 .foregroundStyle(TileKitTheme.accent)
                 .accessibilityHidden(true)
             Text(title)
-                .font(.headline)
+                .tkFont(.headline)
                 .foregroundStyle(TileKitTheme.textPrimary)
             Text(detail)
-                .font(.callout)
+                .tkFont(.callout)
                 .foregroundStyle(TileKitTheme.textSecondary)
                 .multilineTextAlignment(.center)
         }
@@ -197,7 +196,7 @@ struct TileKitErrorBanner<Actions: View>: View {
                     .foregroundStyle(TileKitTheme.danger)
                     .accessibilityHidden(true)
                 Text(message)
-                    .font(.caption)
+                    .tkFont(.caption)
                     .foregroundStyle(TileKitTheme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)

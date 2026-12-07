@@ -2,6 +2,44 @@
 
 All notable changes to the public TileKit tree are recorded here (English).
 
+## [0.27.14] — 2026-12-07 — Placement chords + stop-tiling
+
+### Added
+
+- Placement compass wheel (8 petals + hub + size chips) with a live target-zone overlay.
+- Rectangle-style snaps (halves, thirds, quarters, maximize) as opt-in chords.
+- Usage presets; native Place / Tile menus.
+- **⌃⌥O** stops dynamic tiling on the current Space (`tilectl off` / unmanaged).
+
+### Fixed
+
+- Missing Rectangle chords when at least one was already enabled.
+- Hold/apply races, event-tap freezes, and “dead shortcut” after click-apply.
+
+## [0.26.0] — 2026-12-06 — Placement compass
+
+Placement zones as a compass (not only a layout wheel). Top/bottom snaps in CG space.
+
+## [0.25.0] — 2026-12-06 — Placement wheel
+
+Second hold wheel for window placement, tied to usage profile + ⌃⌥⇧.
+
+## [0.24.0] — 2026-12-06 — Finish pass
+
+WCAG contrast on wheel themes; smaller UI polish.
+
+## [0.23.0] — 2026-12-06 — Usage profiles
+
+First-run / settings profiles for how aggressive tiling vs placement should be.
+
+## [0.22.0] — 2026-12-06 — Native Place / Tile menus
+
+Menu-bar actions instead of only the selector.
+
+## [0.21.0] — 2026-12-06 — Placement vs tiling
+
+Explicit switches: tiling (layouts) and positioning (snaps) can be on independently.
+
 ## [0.20.2] — 2026-12-06 — Selector ⌃⌥T: real text scaling
 
 ### Fixed

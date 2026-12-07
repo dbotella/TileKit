@@ -38,8 +38,16 @@ final class AppModel {
     var spaceLabelIndex: Int? = nil
     /// Rectangle-style green button → maximize (opt-in; default off).
     var greenButtonMaximizeEnabled: Bool = UserDefaults.standard.bool(forKey: "greenButtonMaximizeOptIn")
-    /// Single-window ⌃⌥ snaps (opt-in; **default off** — 0.15.2 freeze).
-    var rectangleSnapsEnabled: Bool = UserDefaults.standard.bool(forKey: RectangleSnap.enabledDefaultsKey)
+    /// Bumps when a placement toggle changes so SwiftUI refreshes.
+    var placementBindingsEpoch: Int = 0
+    /// Frontmost eligible window captured when the menu panel opens (avoid targeting TileKit).
+    var placementTargetWindowID: UInt32?
+    var placementTargetPID: Int32?
+    var placementTargetAvailable: Bool = false
+    var showPlacementInMenu: Bool = PlacementBindingStore.showInMenu()
+    var showUsageOnboarding: Bool = false
+    var usageConfirmManagedCount: Int = 0
+    var pendingUsagePreset: UsagePreset?
     var wheelThemeSettings: WheelThemeSettings = {
         let settings = WheelThemeStore.load()
         AppChromeStore.apply(settings: settings)
@@ -76,6 +84,8 @@ final class AppModel {
     @ObservationIgnored private var lastRefreshAt: Date = .distantPast
     @ObservationIgnored private var refreshInFlight = false
     @ObservationIgnored private var spaceObserver: NSObjectProtocol?
+    @ObservationIgnored private var frontmostObserver: NSObjectProtocol?
+    @ObservationIgnored private var spaceRefreshTask: Task<Void, Never>?
     @ObservationIgnored private var cachedThumbnails: [LayoutKind: LayoutThumbnail] = [:]
     @ObservationIgnored private let operations = OperationCoordinator(timeoutSeconds: 8)
     @ObservationIgnored private var inFlightTask: Task<Void, Never>?
@@ -85,10 +95,58 @@ final class AppModel {
     @ObservationIgnored private var rememberedFrontmostPID: Int32?
     private let refreshInterval: TimeInterval = 0.75
     private static let greenButtonKey = "greenButtonMaximizeOptIn"
-    private static let snapsKey = RectangleSnap.enabledDefaultsKey
     private static let gapKey = "layoutGap"
     private static let ratioKey = "layoutRatio"
     private static let discoveryKey = "tilekitDidShowDiscovery_0_10"
+
+    // MARK: - Usage preset (derived display)
+
+    var derivedUsagePreset: UsagePreset {
+        _ = placementBindingsEpoch
+        return UsagePresetStore.derivedPreset()
+    }
+
+    var placeMenuStyle: PlaceMenuStyle {
+        _ = placementBindingsEpoch
+        return UsagePresetStore.placeMenuStyle()
+    }
+
+    var showPaveMenu: Bool {
+        _ = placementBindingsEpoch
+        return UsagePresetStore.showPaveMenu()
+    }
+
+    var showChangeSuggestions: Bool {
+        _ = placementBindingsEpoch
+        return UsagePresetStore.showChangeSuggestions()
+    }
+
+    var showDesksSection: Bool {
+        _ = placementBindingsEpoch
+        return UsagePresetStore.showDesksSection()
+    }
+
+    var showVerdictHeader: Bool {
+        _ = placementBindingsEpoch
+        return UsagePresetStore.showVerdictHeader()
+    }
+
+    var menuBarIconReflectsLayout: Bool {
+        _ = placementBindingsEpoch
+        return UsagePresetStore.menuBarIconReflectsLayout()
+    }
+
+    var daemonWantedByUsage: Bool {
+        _ = placementBindingsEpoch
+        return UsagePresetStore.daemonWanted()
+    }
+
+    var managedSpaceCount: Int {
+        status.managedSpaces.filter {
+            let p = $0.policy.lowercased()
+            return p != "unmanaged" && p != "off" && !p.isEmpty
+        }.count
+    }
 
     /// Active layout from **daemon managed Spaces only** — never from UI focus.
     var activeManaged: ManagedSpaceDTO? {
@@ -192,10 +250,174 @@ final class AppModel {
     }
 
     func presentDiscoveryIfNeeded() {
+        if UsagePresetStore.needsOnboarding() {
+            showUsageOnboarding = true
+            UsageOnboardingController.shared.show(model: self)
+            return
+        }
         guard !UserDefaults.standard.bool(forKey: Self.discoveryKey) else { return }
         UserDefaults.standard.set(true, forKey: Self.discoveryKey)
         showDiscoverySheet = true
-        lastMessage = "⌃⌥ roue · ⌃⌥T grille · ⌘/ ou ? pour tous les raccourcis"
+        lastMessage = "⌃⌥ pavage · ⌃⌥⇧ placement · ⌃⌥T grille · ⌘/"
+    }
+
+    /// Apply a choosable usage preset. Returns false if managed Spaces need confirmation first.
+    @discardableResult
+    func requestUsagePreset(_ preset: UsagePreset, confirmDisableManaged: Bool = false) -> Bool {
+        guard UsagePreset.choosable.contains(preset) else { return true }
+        if !preset.snapshot.daemonWanted {
+            let count = managedSpaceCount
+            if count > 0, !confirmDisableManaged {
+                pendingUsagePreset = preset
+                usageConfirmManagedCount = count
+                return false
+            }
+            if count > 0 {
+                off(all: true)
+            }
+        }
+        pendingUsagePreset = nil
+        usageConfirmManagedCount = 0
+        if !UsagePresetStore.onboardingCompleted() {
+            UsagePresetStore.completeOnboarding(with: preset)
+        } else {
+            UsagePresetStore.apply(preset)
+        }
+        showUsageOnboarding = false
+        reloadUsagePresentation()
+        syncRuntimeToUsage()
+        lastMessage = usagePresetMessage(preset)
+        return true
+    }
+
+    func confirmPendingUsagePreset() {
+        guard let pending = pendingUsagePreset else { return }
+        _ = requestUsagePreset(pending, confirmDisableManaged: true)
+    }
+
+    func cancelPendingUsagePreset() {
+        pendingUsagePreset = nil
+        usageConfirmManagedCount = 0
+    }
+
+    func reloadUsagePresentation() {
+        showPlacementInMenu = PlacementBindingStore.showInMenu()
+        placementBindingsEpoch &+= 1
+        updateMenuBarIcon()
+    }
+
+    func syncRuntimeToUsage() {
+        if daemonWantedByUsage {
+            ensureDaemon()
+        } else {
+            stopDaemon()
+        }
+        // Wheel holds gated live; keep the event tap when either wheel is armed.
+        let anyWheel =
+            WheelHoldSettings.isEnabled() || PlacementWheelHoldSettings.isEnabled()
+        if anyWheel, !inputInterceptionSuspended {
+            if !ModifierHoldMonitor.shared.isEnabled {
+                LayoutWheelController.shared.startMonitor()
+            }
+        } else {
+            LayoutWheelController.shared.endWithoutApply()
+            PlacementWheelController.shared.endWithoutApply()
+        }
+        refreshHotkeyStatusChip()
+        refresh(force: true)
+    }
+
+    var rectangleShortcutConflict: Bool {
+        competingWindowManagers.contains {
+            $0.localizedCaseInsensitiveContains("Rectangle")
+        }
+    }
+
+    var wheelHoldEnabled: Bool {
+        _ = placementBindingsEpoch
+        return WheelHoldSettings.isEnabled()
+    }
+
+    var placementWheelHoldEnabled: Bool {
+        _ = placementBindingsEpoch
+        return PlacementWheelHoldSettings.isEnabled()
+    }
+
+    func setWheelHoldEnabled(_ enabled: Bool) {
+        WheelHoldSettings.setEnabled(enabled)
+        placementBindingsEpoch &+= 1
+        if enabled, !inputInterceptionSuspended {
+            if !ModifierHoldMonitor.shared.isEnabled {
+                LayoutWheelController.shared.startMonitor()
+            }
+        } else {
+            LayoutWheelController.shared.endWithoutApply()
+        }
+        refreshHotkeyStatusChip()
+        lastMessage = enabled
+            ? L10n.t(.wheelHoldToggle)
+            : "\(L10n.t(.wheelHoldToggle)) · off"
+    }
+
+    func setPlacementWheelHoldEnabled(_ enabled: Bool) {
+        PlacementWheelHoldSettings.setEnabled(enabled)
+        placementBindingsEpoch &+= 1
+        if enabled, !inputInterceptionSuspended {
+            if !ModifierHoldMonitor.shared.isEnabled {
+                LayoutWheelController.shared.startMonitor()
+            }
+        } else {
+            PlacementWheelController.shared.endWithoutApply()
+        }
+        refreshHotkeyStatusChip()
+        lastMessage = enabled
+            ? L10n.t(.placementWheelHoldToggle)
+            : "\(L10n.t(.placementWheelHoldToggle)) · off"
+    }
+
+    var wheelSideDistinctionEnabled: Bool {
+        _ = placementBindingsEpoch
+        return WheelSideDistinctionSettings.isEnabled()
+    }
+
+    func setWheelSideDistinctionEnabled(_ enabled: Bool) {
+        WheelSideDistinctionSettings.setEnabled(enabled)
+        placementBindingsEpoch &+= 1
+        lastMessage = enabled
+            ? L10n.t(.wheelSideDistinctionToggle)
+            : "\(L10n.t(.wheelSideDistinctionToggle)) · off"
+    }
+
+    func refreshHotkeyStatusChip() {
+        guard !inputInterceptionSuspended else {
+            hotkeyStatus = "suspendu"
+            return
+        }
+        guard ModifierHoldMonitor.shared.isEnabled else {
+            hotkeyStatus = "⌃⌥T"
+            return
+        }
+        let tiling = WheelHoldSettings.isEnabled()
+        let placement = PlacementWheelHoldSettings.isEnabled()
+        switch (tiling, placement) {
+        case (true, true):
+            hotkeyStatus = "⌃⌥ · ⌃⌥⇧ · ⌃⌥T"
+        case (true, false):
+            hotkeyStatus = "⌃⌥ hold · ⌃⌥T"
+        case (false, true):
+            hotkeyStatus = "⌃⌥ place · ⌃⌥T"
+        case (false, false):
+            hotkeyStatus = "⌃⌥T"
+        }
+    }
+
+    private func usagePresetMessage(_ preset: UsagePreset) -> String {
+        switch preset {
+        case .placement: return L10n.t(.usageAppliedPlacement)
+        case .paving: return L10n.t(.usageAppliedPaving)
+        case .both: return L10n.t(.usageAppliedBoth)
+        case .custom: return L10n.t(.usageAppliedCustom)
+        }
     }
 
     func dismissDiscovery() {
@@ -614,12 +836,182 @@ final class AppModel {
         WheelThemeStore.resolved(settings: wheelThemeSettings)
     }
 
-    func setRectangleSnapsEnabled(_ enabled: Bool) {
-        rectangleSnapsEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: Self.snapsKey)
+    /// True when at least one positioning snap is enabled (monitor consume path).
+    var anyPositioningEnabled: Bool {
+        _ = placementBindingsEpoch
+        return PlacementBindingStore.anyPositioningEnabled()
+    }
+
+    func isPlacementEnabled(_ action: PlacementAction) -> Bool {
+        _ = placementBindingsEpoch
+        return PlacementBindingStore.isEnabled(action)
+    }
+
+    func menuShortcutLabel(for action: PlacementAction) -> String? {
+        _ = placementBindingsEpoch
+        return PlacementBindingStore.menuShortcutLabel(for: action)
+    }
+
+    func setPlacementEnabled(_ action: PlacementAction, _ enabled: Bool) {
+        PlacementBindingStore.setEnabled(action, enabled)
+        placementBindingsEpoch &+= 1
         lastMessage = enabled
-            ? "Snaps 1 fenêtre ON — ⌃⌥← peut entrer en conflit avec Rectangle"
-            : "Snaps 1 fenêtre OFF — ⌃⌥← repasse (Rectangle / pass-through)"
+            ? "\(PlacementApplyService.displayLabel(for: action)) · raccourci ON"
+            : "\(PlacementApplyService.displayLabel(for: action)) · raccourci OFF"
+    }
+
+    func setShowPlacementInMenu(_ enabled: Bool) {
+        PlacementBindingStore.setShowInMenu(enabled)
+        // Diverging from a preset template → presentation stays, derive becomes Custom.
+        if !enabled {
+            UserDefaults.standard.set(PlaceMenuStyle.hidden.rawValue, forKey: UsagePresetStore.placeMenuStyleKey)
+        } else if UsagePresetStore.placeMenuStyle() == .hidden {
+            UserDefaults.standard.set(PlaceMenuStyle.submenu.rawValue, forKey: UsagePresetStore.placeMenuStyleKey)
+        }
+        showPlacementInMenu = enabled
+        placementBindingsEpoch &+= 1
+        lastMessage = enabled
+            ? L10n.t(.placementShowInMenu)
+            : "\(L10n.t(.placementShowInMenu)) · off"
+    }
+
+    func setPlacementShortcutEnabled(_ action: PlacementAction, _ enabled: Bool) {
+        setPlacementEnabled(action, enabled)
+    }
+
+    func copyPlacementCLI(_ action: PlacementAction) {
+        guard let command = action.tilectlOnceCommand else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(command, forType: .string)
+        lastMessage = "\(L10n.t(.placementCopiedCLI)) · \(command)"
+    }
+
+    /// Capture the frontmost eligible window **before** TileKit steals focus.
+    func capturePlacementTarget() {
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        let preferred = rememberedFrontmostPID
+            ?? NSWorkspace.shared.frontmostApplication.flatMap { app -> Int32? in
+                app.processIdentifier == selfPID ? nil : app.processIdentifier
+            }
+        let windows = WindowDiscovery.discover().windows.filter {
+            $0.eligibility == .eligible && ($0.onCurrentSpace == true || $0.onCurrentSpace == nil)
+        }
+        if let target = RectangleSnapService.pickTarget(
+            from: windows,
+            preferredPID: preferred,
+            excludingPID: selfPID
+        ) {
+            placementTargetWindowID = target.id
+            placementTargetPID = target.pid
+            placementTargetAvailable = true
+        } else {
+            placementTargetWindowID = nil
+            placementTargetPID = nil
+            placementTargetAvailable = false
+        }
+    }
+
+    func applyPlacementOnce(_ action: PlacementAction) {
+        if action.snapAction != nil {
+            let target = PlacementCompassTarget(
+                slot: Self.wheelSlot(for: action),
+                sizeIndex: action.snapAction == .center ? 1 : 0
+            )
+            applyPlacementCompass(target)
+            return
+        }
+        guard !isBusy else {
+            lastMessage = "Opération déjà en cours"
+            return
+        }
+        guard accessibilityTrusted || AccessibilityTrust.report(prompt: false).trusted else {
+            checkAccessibility(prompt: true)
+            return
+        }
+        do {
+            let report = try PlacementApplyService.apply(
+                action,
+                config: LayoutConfig(gap: gap, padding: .zero, mainRatio: ratio),
+                windowID: placementTargetWindowID,
+                preferredPID: placementTargetPID,
+                spaceManaged: isPlacementDeskManaged
+            )
+            lastMessage = PlacementApplyService.displayLabel(for: action)
+            lastError = report.success ? "" : (report.detail ?? "Échec")
+            if report.success {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
+            refreshSync(force: true)
+        } catch {
+            lastError = UserFacingCopy.applyFailure("\(error)")
+            lastMessage = lastError
+        }
+    }
+
+    /// Shared apply path for menu snaps + placement wheel (never call from inside CGEventTap).
+    func applyPlacementCompass(_ target: PlacementCompassTarget) {
+        guard !isBusy else {
+            lastMessage = "Opération déjà en cours"
+            return
+        }
+        guard accessibilityTrusted || AccessibilityTrust.report(prompt: false).trusted else {
+            checkAccessibility(prompt: true)
+            return
+        }
+        do {
+            let managed = isPlacementDeskManaged
+            let report = try PlacementApplyService.applyCompass(
+                target,
+                windowID: placementTargetWindowID,
+                preferredPID: placementTargetPID,
+                gap: gap,
+                spaceManaged: managed
+            )
+            var message = target.shortLabel
+            if report.mode == .managedMain, report.success {
+                message += " · " + L10n.t(.placementPromotedHint)
+            } else if report.mode == .unavailable {
+                message = L10n.t(.placementCornerUnavailable)
+            }
+            lastMessage = message
+            lastError = report.success ? "" : (report.detail ?? "Échec")
+            if report.success {
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            }
+            refreshSync(force: true)
+        } catch {
+            lastError = UserFacingCopy.applyFailure("\(error)")
+            lastMessage = lastError
+        }
+    }
+
+    var isPlacementDeskManaged: Bool {
+        if let space = activeManaged {
+            let p = space.policy.lowercased()
+            return p != "unmanaged" && p != "off" && !p.isEmpty
+        }
+        return false
+    }
+
+    private static func wheelSlot(for action: PlacementAction) -> PlacementWheelSlot {
+        switch action {
+        case .leftHalf, .firstThird: return .left
+        case .rightHalf, .lastThird: return .right
+        case .topHalf: return .top
+        case .bottomHalf: return .bottom
+        case .maximize, .center, .centerThird: return .center
+        case .topLeft: return .topLeft
+        case .topRight: return .topRight
+        case .bottomLeft: return .bottomLeft
+        case .bottomRight: return .bottomRight
+        case .tileColumns, .tileRows, .tileAll: return .center
+        }
+    }
+
+    func migratePlacementBindingsIfNeeded() {
+        PlacementBindingStore.migrateLegacyIfNeeded()
+        showPlacementInMenu = PlacementBindingStore.showInMenu()
+        placementBindingsEpoch &+= 1
     }
 
     func refreshCompetingWindowManagers() {
@@ -698,6 +1090,7 @@ final class AppModel {
     }
 
     func startSpaceMonitoring() {
+        startFrontmostTracking()
         guard spaceObserver == nil else { return }
         spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.activeSpaceDidChangeNotification,
@@ -705,17 +1098,59 @@ final class AppModel {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                await self?.refreshAsync(force: true)
+                self?.refreshAfterSpaceChange()
+            }
+        }
+    }
+
+    /// Space switch: CG and SkyLight often disagree for ~50–200 ms. Refresh now,
+    /// then again after short delays so the window count converges.
+    private func refreshAfterSpaceChange() {
+        spaceRefreshTask?.cancel()
+        spaceRefreshTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.refreshAsync(force: true)
+            for delayNs in [80_000_000, 200_000_000] as [UInt64] {
+                try? await Task.sleep(nanoseconds: delayNs)
+                if Task.isCancelled { return }
+                await self.refreshAsync(force: true)
             }
         }
     }
 
     func stopSpaceMonitoring() {
+        spaceRefreshTask?.cancel()
+        spaceRefreshTask = nil
         if let spaceObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver)
             self.spaceObserver = nil
         }
+        if let frontmostObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(frontmostObserver)
+            self.frontmostObserver = nil
+        }
         stopAccessibilityPolling()
+    }
+
+    /// Keep the last non-TileKit frontmost app so menu placement still hits the right window
+    /// after the MenuBarExtra panel steals focus.
+    private func startFrontmostTracking() {
+        guard frontmostObserver == nil else { return }
+        if let front = NSWorkspace.shared.frontmostApplication {
+            rememberFrontmostForMain(front)
+        }
+        frontmostObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else {
+                return
+            }
+            Task { @MainActor in
+                self?.rememberFrontmostForMain(app)
+            }
+        }
     }
 
     /// Fire-and-forget refresh (space observer / post-apply). Heavy work runs off MainActor.
@@ -799,13 +1234,7 @@ final class AppModel {
             spaceLabelIndex = nil
         }
 
-        let strict = windowsReport.windows.filter {
-            $0.eligibility == .eligible && $0.onCurrentSpace == true
-        }
-        let eligibleOnCurrent = windowsReport.windows.filter {
-            $0.eligibility == .eligible && ($0.onCurrentSpace == true || $0.onCurrentSpace == nil)
-        }
-        let eligible = strict.isEmpty ? eligibleOnCurrent : strict
+        let eligible = WindowSelection.eligibleOnVisibleDesk(from: windowsReport.windows)
         eligibleWindows = eligible
         previewWindowCount = eligible.count
         minimumSizes = eligible.map { _ in LayoutSize(width: 280, height: 200) }
@@ -976,11 +1405,15 @@ final class AppModel {
 
     private func updateMenuBarIcon() {
         let state: MenuBarGlyphState
-        switch deskChrome {
-        case .daemonStopped: state = .daemonStopped
-        case .unavailable: state = .unavailable
-        case .unmanaged: state = .unmanaged
-        case .managed(let kind, _): state = .layout(kind)
+        if !menuBarIconReflectsLayout {
+            state = .unmanaged
+        } else {
+            switch deskChrome {
+            case .daemonStopped: state = .daemonStopped
+            case .unavailable: state = .unavailable
+            case .unmanaged: state = .unmanaged
+            case .managed(let kind, _): state = .layout(kind)
+            }
         }
         menuBarIcon = MenuBarGlyphRenderer.image(state: state, windowCount: previewWindowCount)
     }

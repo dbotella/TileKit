@@ -67,10 +67,21 @@ struct WorkspaceComposerView: View {
             footer
         }
         .padding(16)
-        .frame(width: 720, height: 520)
+        .frame(width: 720 * CGFloat(model.panelTextScale), height: 520 * CGFloat(model.panelTextScale))
+        .environment(\.tkTextScale, model.panelTextScale)
         .onAppear {
             model.prepareSelectorPresentation()
             ensureSlots()
+        }
+        .onKeyPress(keys: [.init("="), .init("+")]) { press in
+            guard press.modifiers.contains(.command) else { return .ignored }
+            model.increaseTextScale()
+            return .handled
+        }
+        .onKeyPress(keys: [.init("-")]) { press in
+            guard press.modifiers.contains(.command) else { return .ignored }
+            model.decreaseTextScale()
+            return .handled
         }
         .onChange(of: draft.layout) { _, _ in
             ensureSlots()
@@ -85,7 +96,7 @@ struct WorkspaceComposerView: View {
     private var header: some View {
         HStack {
             Text(isNew ? "Nouvelle recette de bureau" : "Modifier la recette")
-                .font(.title3.weight(.semibold))
+                .tkFont(.title3, weight: .semibold)
             Spacer()
             Button("Fermer") { dismiss() }
                 .keyboardShortcut(.cancelAction)
@@ -197,7 +208,7 @@ struct WorkspaceComposerView: View {
         )
         return HStack {
             Text("Case \(index + 1)")
-                .font(.caption.weight(.semibold))
+                .tkFont(.caption, weight: .semibold)
                 .foregroundStyle(selectedCell == index ? TileKitTheme.focus : .secondary)
                 .frame(width: 52, alignment: .leading)
             Picker("App", selection: binding) {
@@ -213,7 +224,7 @@ struct WorkspaceComposerView: View {
     private var previewColumn: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Aperçu")
-                .font(.caption.weight(.semibold))
+                .tkFont(.caption, weight: .semibold)
                 .foregroundStyle(TileKitTheme.textSecondary)
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -236,7 +247,7 @@ struct WorkspaceComposerView: View {
                             )
                             .overlay(
                                 Text(label)
-                                    .font(.caption2.weight(.semibold))
+                                    .tkFont(.caption2, weight: .semibold)
                                     .lineLimit(2)
                                     .multilineTextAlignment(.center)
                                     .padding(4)
@@ -250,7 +261,7 @@ struct WorkspaceComposerView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Text("L’aperçu ne déplace jamais les fenêtres. Appliquer utilise le coordinateur async + l’annulation par Space.")
-                .font(.caption2)
+                .tkFont(.caption2)
                 .foregroundStyle(TileKitTheme.textSecondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

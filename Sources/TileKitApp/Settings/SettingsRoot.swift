@@ -23,10 +23,10 @@ struct SettingsRoot: View {
                 } header: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("TileKit")
-                            .font(.headline)
+                            .tkFont(.headline)
                             .foregroundStyle(TileKitTheme.textPrimary)
                         Text("\(TileKitVersion.string) · Réglages")
-                            .font(.caption)
+                            .tkFont(.caption)
                             .foregroundStyle(TileKitTheme.textSecondary)
                     }
                     .textCase(nil)
@@ -56,8 +56,19 @@ struct SettingsRoot: View {
             ShortcutsSheet(model: model)
         }
         .frame(minWidth: 780, minHeight: 520)
+        .environment(\.tkTextScale, model.panelTextScale)
         .tileKitChrome(model.resolvedChrome)
         .id(model.languagePreference)
+        .onKeyPress(keys: [.init("="), .init("+")]) { press in
+            guard press.modifiers.contains(.command) else { return .ignored }
+            model.increaseTextScale()
+            return .handled
+        }
+        .onKeyPress(keys: [.init("-")]) { press in
+            guard press.modifiers.contains(.command) else { return .ignored }
+            model.decreaseTextScale()
+            return .handled
+        }
     }
 
     @ViewBuilder
@@ -108,9 +119,9 @@ private struct SettingsDetailChrome<Content: View>: View {
             VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(section.title)
-                        .font(.title2.weight(.semibold))
+                        .tkFont(.title2, weight: .semibold)
                     Text(section.subtitle)
-                        .font(.callout)
+                        .tkFont(.callout)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
                 content

@@ -123,13 +123,69 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case kbShortWheel
     case kbShortSelector
     case kbShortApp
-    case kbCatPlacement
+    case kbCatPaving
+    case kbCatPositioning
     case kbCatOrganization
     case kbCatWheel
     case kbCatNavigation
     case kbCatApplication
     case kbScopeContextual
     case kbScopeGlobal
+    case kbUnassigned
+    case placementCompatSubtitle
+    case placementApplyOnce
+    case placementCopyCLI
+    case placementCopiedCLI
+    case placementToggleShortcutHelp
+    case placementShowInMenu
+    case placementShowInMenuDetail
+    case menuPlaceWindow
+    case menuPaveWindows
+    case menuThirds
+    case aboutLicenses
+    case aboutLicenseRectangle
+    case aboutLicenseYabai
+
+    // Usage presets
+    case usageSection
+    case usageSectionDetail
+    case usageOnboardingTitle
+    case usageOnboardingSubtitle
+    case usagePlacement
+    case usagePlacementDetail
+    case usagePaving
+    case usagePavingDetail
+    case usageBoth
+    case usageBothDetail
+    case usageCustom
+    case usageCustomDetail
+    case usageConfirmTitle
+    case usageConfirmDetail
+    case usageConfirmDisable
+    case usageCancel
+    case usageRectangleConflict
+    case usageAppliedPlacement
+    case usageAppliedPaving
+    case usageAppliedBoth
+    case usageAppliedCustom
+    case wheelHoldToggle
+    case wheelHoldToggleDetail
+    case placementWheelHoldToggle
+    case placementWheelHoldToggleDetail
+    case placementWheelActive
+    case placementWheelBanner
+    case placementWheelLegend
+    case placementWheelIntentHint
+    case placementWheelVariantHint
+    case placementManagedBanner
+    case placementDetachedHint
+    case placementManagedIntentHint
+    case placementCornerUnavailable
+    case placementPromotedHint
+    case placementOtherWindows
+    case pavingWheelBanner
+    case wheelSideDistinctionToggle
+    case wheelSideDistinctionDetail
 
     // Menu / common UI
     case menuChange

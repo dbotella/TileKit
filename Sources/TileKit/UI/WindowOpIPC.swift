@@ -61,6 +61,10 @@ public struct WindowOpIPC: Codable, Equatable, Sendable {
             op = "main"; self.pinOnly = pinOnly
         case .mainClear:
             op = "mainClear"
+        case .float:
+            op = "float"
+        case .unfloat:
+            op = "unfloat"
         }
     }
 

@@ -26,14 +26,18 @@ public struct RectangleSnapReport: Equatable, Sendable {
     }
 }
 
-/// Places the frontmost eligible window (Rectangle parity — does not tile the whole Space).
+/// Places one eligible window (Rectangle parity — does not tile the whole Space).
 @MainActor
 public enum RectangleSnapService {
     /// Last snap action per window — used to cycle ½ → ⅔ → ⅓ on repeat.
     private static var lastAction: [UInt32: RectangleSnapAction] = [:]
 
     @discardableResult
-    public static func apply(_ action: RectangleSnapAction) throws -> RectangleSnapReport {
+    public static func apply(
+        _ action: RectangleSnapAction,
+        windowID: UInt32? = nil,
+        preferredPID: Int32? = nil
+    ) throws -> RectangleSnapReport {
         guard AccessibilityTrust.report(prompt: false).trusted else {
             throw ApplyError.accessibilityNotTrusted
         }
@@ -46,7 +50,7 @@ public enum RectangleSnapService {
         let windows = WindowDiscovery.discover().windows.filter {
             $0.eligibility == .eligible && ($0.onCurrentSpace == true || $0.onCurrentSpace == nil)
         }
-        guard let front = pickFrontmost(from: windows) else {
+        guard let front = pickTarget(from: windows, windowID: windowID, preferredPID: preferredPID) else {
             throw ApplyError.noEligibleWindows
         }
 
@@ -56,7 +60,12 @@ public enum RectangleSnapService {
         )
 
         if action == .maximize {
-            let report = try MaximizeService.toggleFrontmost()
+            let report = try MaximizeService.toggle(
+                windowID: front.id,
+                pid: front.pid,
+                current: current,
+                workArea: workArea
+            )
             lastAction[front.id] = .maximize
             return RectangleSnapReport(
                 windowID: report.windowID,
@@ -90,11 +99,34 @@ public enum RectangleSnapService {
         )
     }
 
-    private static func pickFrontmost(from windows: [WindowInfo]) -> WindowInfo? {
-        let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        if let frontPID, let match = windows.first(where: { $0.pid == frontPID }) {
+    public static func pickTarget(
+        from windows: [WindowInfo],
+        windowID: UInt32? = nil,
+        preferredPID: Int32? = nil,
+        excludingPID: Int32? = ProcessInfo.processInfo.processIdentifier
+    ) -> WindowInfo? {
+        if let windowID, let match = windows.first(where: { $0.id == windowID }) {
             return match
         }
-        return windows.first
+        let filtered: [WindowInfo]
+        if let excludingPID {
+            filtered = windows.filter { $0.pid != excludingPID }
+        } else {
+            filtered = windows
+        }
+        if let preferredPID, let match = filtered.first(where: { $0.pid == preferredPID }) {
+            return match
+        }
+        let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if let frontPID, frontPID != excludingPID,
+           let match = filtered.first(where: { $0.pid == frontPID })
+        {
+            return match
+        }
+        return filtered.first
+    }
+
+    private static func pickFrontmost(from windows: [WindowInfo]) -> WindowInfo? {
+        pickTarget(from: windows)
     }
 }

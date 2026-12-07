@@ -14,10 +14,10 @@ struct DeskFillView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Remplir le bureau")
-                        .font(.title3.weight(.semibold))
+                        .tkFont(.title3, weight: .semibold)
                     if let fill {
                         Text("\(fill.kind.displayName) · case \(fill.focusCell + 1)/\(fill.cellCount)")
-                            .font(.caption)
+                            .tkFont(.caption)
                             .foregroundStyle(TileKitTheme.textSecondary)
                     }
                 }
@@ -29,7 +29,7 @@ struct DeskFillView: View {
             if let fill {
                 cellStrip(fill)
                 Text("Fenêtres disponibles")
-                    .font(.caption.weight(.semibold))
+                    .tkFont(.caption, weight: .semibold)
                     .foregroundStyle(TileKitTheme.textSecondary)
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 120), spacing: 8)],
@@ -76,7 +76,8 @@ struct DeskFillView: View {
             }
         }
         .padding(16)
-        .frame(width: 560, height: 420)
+        .frame(width: 560 * CGFloat(model.panelTextScale), height: 420 * CGFloat(model.panelTextScale))
+        .environment(\.tkTextScale, model.panelTextScale)
         .onExitCommand { model.dismissDeskFill() }
         .onKeyPress(.escape) {
             model.dismissDeskFill()
@@ -91,10 +92,10 @@ struct DeskFillView: View {
                 let name = id.flatMap { wid in fill.pool.first(where: { $0.windowID == wid })?.ownerName }
                 VStack(spacing: 4) {
                     Text("\(index + 1)")
-                        .font(.caption2.weight(.bold))
+                        .tkFont(.caption2, weight: .bold)
                         .foregroundStyle(TileKitTheme.textSecondary)
                     Text(name ?? "vide")
-                        .font(.caption.weight(.semibold))
+                        .tkFont(.caption, weight: .semibold)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity)

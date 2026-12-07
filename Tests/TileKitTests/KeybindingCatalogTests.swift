@@ -31,7 +31,10 @@ struct KeybindingCatalogTests {
     func globalStable() {
         let entries = KeybindingCatalog.entries(chrome: .qwerty)
         #expect(entries.contains { $0.id == "global.wheel" && $0.keys == ["⌃⌥"] })
+        #expect(entries.contains { $0.id == "global.placementWheel" && $0.keys == ["⌃⌥", "⇧"] })
         #expect(entries.contains { $0.id == "global.grid" && $0.keys == ["⌃⌥", "T"] })
+        #expect(entries.contains { $0.id == "global.stopTiling" && $0.keys == ["⌃⌥", "O"] })
+        #expect(entries.contains { $0.id == "placement.topLeft" && $0.keys == ["⌃⌥", "U"] })
     }
 
     @Test("context titles are non-empty")

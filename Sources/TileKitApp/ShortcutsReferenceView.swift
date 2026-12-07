@@ -70,14 +70,22 @@ struct ShortcutsReferenceView: View {
 
     private func shortcutRow(_ entry: KeybindingEntry) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            HStack(spacing: 4) {
-                ForEach(Array(entry.keys.enumerated()), id: \.offset) { _, token in
-                    if token == "/" || token == "ou" {
-                        Text(token)
-                            .font(.caption2)
-                            .foregroundStyle(TileKitTheme.textSecondary)
-                    } else {
-                        KeyCapBadge(token)
+            Group {
+                if entry.isUnassigned {
+                    Text(L10n.t(.kbUnassigned))
+                        .font(.caption2)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                } else {
+                    HStack(spacing: 4) {
+                        ForEach(Array(entry.keys.enumerated()), id: \.offset) { _, token in
+                            if token == "/" || token == "ou" {
+                                Text(token)
+                                    .font(.caption2)
+                                    .foregroundStyle(TileKitTheme.textSecondary)
+                            } else {
+                                KeyCapBadge(token)
+                            }
+                        }
                     }
                 }
             }

@@ -13,20 +13,26 @@ struct RectangleSnapTests {
         #expect(abs(left.height - 800) < 0.1)
         let right = RectangleSnap.frame(for: .rightHalf, in: area)
         #expect(abs(right.x - 600) < 0.1)
+        // CG / AX: y grows down — top half starts at area.y
         let top = RectangleSnap.frame(for: .topHalf, in: area)
         #expect(abs(top.height - 400) < 0.1)
-        #expect(abs(top.y - 400) < 0.1)
+        #expect(abs(top.y - 0) < 0.1)
+        let bottom = RectangleSnap.frame(for: .bottomHalf, in: area)
+        #expect(abs(bottom.y - 400) < 0.1)
     }
 
-    @Test("quarters land in corners")
+    @Test("quarters land in corners (CG top-left)")
     func quarters() {
         let tl = RectangleSnap.frame(for: .topLeft, in: area)
         #expect(abs(tl.width - 600) < 0.1)
         #expect(abs(tl.height - 400) < 0.1)
-        #expect(abs(tl.y - 400) < 0.1)
+        #expect(abs(tl.y - 0) < 0.1)
+        let tr = RectangleSnap.frame(for: .topRight, in: area)
+        #expect(abs(tr.x - 600) < 0.1)
+        #expect(abs(tr.y - 0) < 0.1)
         let br = RectangleSnap.frame(for: .bottomRight, in: area)
         #expect(abs(br.x - 600) < 0.1)
-        #expect(abs(br.y - 0) < 0.1)
+        #expect(abs(br.y - 400) < 0.1)
     }
 
     @Test("repeated left cycles half → two-thirds → third")

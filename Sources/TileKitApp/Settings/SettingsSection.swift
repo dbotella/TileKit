@@ -72,11 +72,11 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .appearance:
             return ["texte", "échelle", "thème", "clair", "sombre", "taille", "language", "langue", "azerty", "qwerty"]
         case .shortcuts:
-            return ["clavier", "raccourci", "⌃⌥", "hotkey", "binding", "keyboard"]
+            return ["clavier", "raccourci", "⌃⌥", "⇧", "hotkey", "binding", "keyboard"]
         case .wheel:
-            return ["roue", "geste", "hold", "coin", "aperçu", "fond", "thème", "wheel"]
+            return ["roue", "geste", "hold", "coin", "aperçu", "fond", "thème", "wheel", "⇧", "placement", "pavage", "option"]
         case .placement:
-            return ["rectangle", "maximize", "vert", "snap", "moitié", "plein écran"]
+            return ["rectangle", "maximize", "vert", "snap", "moitié", "plein écran", "pavage", "positionnement", "grille", "colonnes", "compatible"]
         case .tiling:
             return ["gap", "ratio", "bsp", "tiling", "proportion"]
         case .desks:
@@ -88,7 +88,7 @@ enum SettingsSection: String, CaseIterable, Identifiable, Hashable {
         case .diagnostics:
             return ["daemon", "ipc", "urgence", "suspendre", "clavier", "logs"]
         case .about:
-            return ["version", "licence", "aide", "license", "help"]
+            return ["version", "licence", "aide", "license", "help", "rectangle", "yabai", "mit"]
         }
     }
 

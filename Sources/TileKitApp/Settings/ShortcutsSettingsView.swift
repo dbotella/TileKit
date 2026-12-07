@@ -29,7 +29,7 @@ struct ShortcutsSettingsView: View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
             HStack {
                 Text("Clavier détecté : \(chrome.homeRow)")
-                    .font(.caption)
+                    .tkFont(.caption)
                     .foregroundStyle(TileKitTheme.textSecondary)
                 Spacer()
                 Button("Aide complète…") { model.showDiscoverySheet = true }
@@ -49,8 +49,8 @@ struct ShortcutsSettingsView: View {
 
             TileKitCallout(
                 symbol: "info.circle",
-                title: "Consultation seule pour l’instant",
-                detail: "Chaque raccourci vient de KeybindingCatalog. L’enregistrement, l’activation individuelle et la détection de conflits arrivent ensuite — sans seconde liste parallèle.",
+                title: "Source unique : KeybindingCatalog",
+                detail: "Pavage / positionnement : interrupteur = raccourci global (off par défaut). Menu natif toujours listé si « Afficher le placement dans le menu » est on. Enregistrement des accords ensuite.",
                 tint: TileKitTheme.accent
             )
 
@@ -71,7 +71,7 @@ struct ShortcutsSettingsView: View {
     private func categoryBlock(_ group: KeybindingCategoryGroup) -> some View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
             Text(group.category.title.uppercased())
-                .font(.caption.weight(.bold))
+                .tkFont(.caption, weight: .bold)
                 .foregroundStyle(TileKitTheme.textSecondary)
 
             VStack(spacing: 0) {
@@ -95,23 +95,35 @@ struct ShortcutsSettingsView: View {
 
     private func shortcutRow(_ entry: KeybindingEntry) -> some View {
         HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(entry.action)
-                    .font(.callout)
-                    .foregroundStyle(TileKitTheme.textPrimary)
-                Text(entry.scopeLabel)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(TileKitTheme.textSecondary)
+            if let action = entry.placementAction {
+                Toggle(
+                    isOn: Binding(
+                        get: { model.isPlacementEnabled(action) },
+                        set: { model.setPlacementEnabled(action, $0) }
+                    )
+                ) {
+                    shortcutLabels(entry)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            } else {
+                shortcutLabels(entry)
             }
             Spacer(minLength: 8)
-            HStack(spacing: 4) {
-                ForEach(Array(entry.keys.enumerated()), id: \.offset) { _, token in
-                    if token == "/" || token == "ou" {
-                        Text(token)
-                            .font(.caption2)
-                            .foregroundStyle(TileKitTheme.textSecondary)
-                    } else {
-                        TileKitKeyCap(label: token)
+            if entry.isUnassigned {
+                Text(L10n.t(.kbUnassigned))
+                    .tkFont(.caption2)
+                    .foregroundStyle(TileKitTheme.textSecondary)
+            } else {
+                HStack(spacing: 4) {
+                    ForEach(Array(entry.keys.enumerated()), id: \.offset) { _, token in
+                        if token == "/" || token == "ou" {
+                            Text(token)
+                                .tkFont(.caption2)
+                                .foregroundStyle(TileKitTheme.textSecondary)
+                        } else {
+                            TileKitKeyCap(label: token)
+                        }
                     }
                 }
             }
@@ -119,6 +131,17 @@ struct ShortcutsSettingsView: View {
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(entry.action), \(entry.scopeLabel), \(entry.keysLabel)")
+    }
+
+    private func shortcutLabels(_ entry: KeybindingEntry) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(entry.action)
+                .tkFont(.callout)
+                .foregroundStyle(TileKitTheme.textPrimary)
+            Text(entry.scopeLabel)
+                .tkFont(.caption2, weight: .semibold)
+                .foregroundStyle(TileKitTheme.textSecondary)
+        }
     }
 }
 

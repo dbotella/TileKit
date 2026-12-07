@@ -36,16 +36,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.accessory)
         SelectorPanelController.shared.attach(model: AppSession.model)
         LayoutWheelController.shared.attach(model: AppSession.model)
+        PlacementWheelController.shared.attach(model: AppSession.model)
         AppSession.model.startSpaceMonitoring()
         // Core capability: probe AX at launch (may show the system prompt once).
         AppSession.model.checkAccessibility(prompt: true)
-        // Keep the tiling service up with the menu-bar app.
-        AppSession.model.ensureDaemon()
+        AppSession.model.migratePlacementBindingsIfNeeded()
+        _ = UsagePresetStore.needsOnboarding()
+        AppSession.model.reloadUsagePresentation()
         HotkeyMonitor.shared.setHandler {
             // Cancel any in-flight wheel so ⌃⌥T never also applies a layout on release.
             ModifierHoldMonitor.shared.notePanelChord()
             Task { @MainActor in
                 LayoutWheelController.shared.endWithoutApply()
+                PlacementWheelController.shared.endWithoutApply()
                 SelectorPanelController.shared.toggle()
             }
         }
@@ -57,11 +60,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppSession.model.lastMessage = "Control-Option-T registration failed (status \(status))"
         }
         InputInterceptionController.shared.attach(model: AppSession.model)
+        // Event tap always on (snaps + optional wheels). Arming gated by hold settings.
         if !AppSession.model.inputInterceptionSuspended {
             LayoutWheelController.shared.startMonitor()
-            if ModifierHoldMonitor.shared.isEnabled {
-                AppSession.model.hotkeyStatus = "⌃⌥ hold · ⌃⌥T"
-            }
+            AppSession.model.refreshHotkeyStatusChip()
         } else {
             AppSession.model.hotkeyStatus = "suspendu"
         }
@@ -70,6 +72,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppSession.model.refreshCompetingWindowManagers()
         AppSession.model.refresh(force: true)
         AppSession.model.presentDiscoveryIfNeeded()
+        if !AppSession.model.showUsageOnboarding, AppSession.model.daemonWantedByUsage {
+            AppSession.model.ensureDaemon()
+        }
         if CommandLine.arguments.contains("--show-selector") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                 SelectorPanelController.shared.show()
@@ -108,7 +113,12 @@ struct MenuBarRoot: View {
             if showsAbnormalBanner {
                 abnormalBanner
             }
-            verdictHeader
+            if model.placeMenuStyle == .expandedTop {
+                placementNativeMenus
+            }
+            if model.showVerdictHeader {
+                verdictHeader
+            }
             if model.isBusy {
                 HStack(spacing: TileKitTheme.spaceS) {
                     ProgressView().controlSize(.small)
@@ -117,8 +127,15 @@ struct MenuBarRoot: View {
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
-            changeSection
-            desksSection
+            if model.showChangeSuggestions {
+                changeSection
+            }
+            if model.placeMenuStyle != .expandedTop {
+                placementNativeMenus
+            }
+            if model.showDesksSection {
+                desksSection
+            }
             Rectangle()
                 .fill(TileKitTheme.border)
                 .frame(height: 1)
@@ -130,6 +147,7 @@ struct MenuBarRoot: View {
         .focusable(false)
         .onAppear {
             SelectorPanelController.shared.attach(model: model)
+            model.capturePlacementTarget()
             model.prepareSelectorPresentation()
             model.reloadDeskRecipes()
         }
@@ -146,8 +164,25 @@ struct MenuBarRoot: View {
         }
         .tileKitChrome(model.resolvedChrome)
         .id(model.languagePreference)
+        .id(model.placementBindingsEpoch)
         .sheet(isPresented: $model.showDeskFill) {
             DeskFillView(model: model)
+        }
+        .alert(
+            L10n.t(.usageConfirmTitle),
+            isPresented: Binding(
+                get: { model.usageConfirmManagedCount > 0 && !model.showUsageOnboarding },
+                set: { if !$0 { model.cancelPendingUsagePreset() } }
+            )
+        ) {
+            Button(L10n.t(.usageConfirmDisable), role: .destructive) {
+                model.confirmPendingUsagePreset()
+            }
+            Button(L10n.t(.usageCancel), role: .cancel) {
+                model.cancelPendingUsagePreset()
+            }
+        } message: {
+            Text(L10n.t(.usageConfirmDetail, model.usageConfirmManagedCount))
         }
         .overlay(alignment: .bottom) {
             if model.undoToastVisible, model.canUndo {
@@ -170,7 +205,8 @@ struct MenuBarRoot: View {
             return .handled
         }
         .onKeyPress(keys: [.init("1"), .init("2"), .init("3")]) { press in
-            guard let ch = press.characters.first,
+            guard model.showChangeSuggestions,
+                  let ch = press.characters.first,
                   let rank = Int(String(ch)),
                   changeSuggestions.indices.contains(rank - 1)
             else { return .ignored }
@@ -183,7 +219,7 @@ struct MenuBarRoot: View {
 
     private var showsAbnormalBanner: Bool {
         !model.accessibilityTrusted
-            || !model.daemonRunning
+            || (!model.daemonRunning && model.daemonWantedByUsage)
             || model.deskChrome == .unavailable
             || !model.lastError.isEmpty
             || model.inputInterceptionSuspended
@@ -199,7 +235,7 @@ struct MenuBarRoot: View {
                 }
                 .controlSize(.small)
             }
-        } else if !model.daemonRunning {
+        } else if !model.daemonRunning, model.daemonWantedByUsage {
             TileKitErrorBanner(message: L10n.t(.menuBannerDaemonStopped)) {
                 Button(L10n.t(.menuActionStart)) { model.ensureDaemon() }
                     .controlSize(.small)
@@ -391,6 +427,101 @@ struct MenuBarRoot: View {
             .padding(.vertical, 2)
             .background(TileKitTheme.mutedFill, in: RoundedRectangle(cornerRadius: TileKitTheme.keyCapRadius))
             .accessibilityHidden(true)
+    }
+
+    // MARK: - Native placement menus (Rectangle-style)
+
+    @ViewBuilder
+    private var placementNativeMenus: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if model.showPlacementInMenu {
+                placeWindowMenu
+            }
+            if model.showPaveMenu {
+                paveWindowsMenu
+            }
+        }
+    }
+
+    private var placeWindowMenu: some View {
+        let groups = PlacementMenuModel.placeWindowGroups
+        return Menu {
+            ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
+                if group.kind == .thirds {
+                    Menu(L10n.t(.menuThirds)) {
+                        ForEach(group.actions) { action in
+                            placementMenuButton(action)
+                        }
+                    }
+                } else {
+                    ForEach(group.actions) { action in
+                        placementMenuButton(action)
+                    }
+                }
+                if index < groups.count - 1 {
+                    Divider()
+                }
+            }
+        } label: {
+            menuDisclosureLabel(L10n.t(.menuPlaceWindow))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .disabled(!model.placementTargetAvailable)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var paveWindowsMenu: some View {
+        Menu {
+            ForEach(PlacementMenuModel.paveWindowActions) { action in
+                placementMenuButton(action)
+            }
+        } label: {
+            menuDisclosureLabel(L10n.t(.menuPaveWindows))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .disabled(!model.placementTargetAvailable)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func placementMenuButton(_ action: PlacementAction) -> some View {
+        let label = PlacementApplyService.displayLabel(for: action)
+        let shortcut = model.menuShortcutLabel(for: action)
+        return Button {
+            model.applyPlacementOnce(action)
+        } label: {
+            Label {
+                HStack {
+                    Text(label)
+                    if let shortcut {
+                        Spacer(minLength: 12)
+                        Text(shortcut)
+                            .font(.body.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } icon: {
+                Image(nsImage: PlacementMenuIcon.image(for: action))
+            }
+        }
+        .disabled(!model.placementTargetAvailable)
+        .help(action.tilectlOnceCommand ?? label)
+    }
+
+    private func menuDisclosureLabel(_ title: String) -> some View {
+        HStack {
+            Text(title)
+                .font(TileKitTheme.bodyFont(s).weight(.medium))
+                .foregroundStyle(TileKitTheme.textPrimary)
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.forward")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(TileKitTheme.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityLabel(title)
     }
 
     // MARK: - Desks

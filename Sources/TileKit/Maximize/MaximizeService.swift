@@ -109,6 +109,16 @@ public enum MaximizeService {
         )
     }
 
+    /// Maximize/restore a known window (menu / remembered frontmost path).
+    public static func toggle(
+        windowID: UInt32,
+        pid: pid_t,
+        current: LayoutRect,
+        workArea: LayoutRect
+    ) throws -> MaximizeReport {
+        try toggle(windowID: windowID, pid: pid, current: current, workArea: workArea, element: nil)
+    }
+
     /// Maximize/restore via an AX window element (green-button path).
     public static func toggle(element: AXUIElement, windowID: UInt32, pid: pid_t) throws -> MaximizeReport {
         guard AccessibilityTrust.report(prompt: false).trusted else {

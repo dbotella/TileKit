@@ -183,6 +183,8 @@ public struct DoctorReport: Codable, Equatable, Sendable {
     public var displays: [DisplayInfo]
     public var spaces: SpacesReport
     public var windowManagers: [WindowManagerInfo]
+    /// Secure Event Input (password fields, Ghostty « Secure Keyboard Entry »).
+    public var secureKeyboardEntry: Bool
 
     public init(
         version: String,
@@ -191,7 +193,8 @@ public struct DoctorReport: Codable, Equatable, Sendable {
         skyLight: SkyLightAvailability,
         displays: [DisplayInfo],
         spaces: SpacesReport,
-        windowManagers: [WindowManagerInfo]
+        windowManagers: [WindowManagerInfo],
+        secureKeyboardEntry: Bool = false
     ) {
         self.version = version
         self.macOSVersion = macOSVersion
@@ -200,6 +203,7 @@ public struct DoctorReport: Codable, Equatable, Sendable {
         self.displays = displays
         self.spaces = spaces
         self.windowManagers = windowManagers
+        self.secureKeyboardEntry = secureKeyboardEntry
     }
 }
 

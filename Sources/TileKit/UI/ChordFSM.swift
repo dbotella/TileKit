@@ -55,8 +55,17 @@ public enum ChordKeyClassifier {
         option: Bool = true,
         command: Bool = false
     ) -> ChordKeyClass {
-        // Carbon exacts win over panelT / wheelOwned / snaps so the tap never
-        // swallows a keyDown RegisterEventHotKey still needs.
+        let inQuasimode = phase == .holding || phase == .expert
+
+        // HUD visible (Holding/Expert): wheel owns arrows / WASD — consume so Carbon
+        // snaps on the same chords stay silent (measured: consume kills hotkey).
+        // Armed / Idle: Carbon exacts still win so ⌃⌥← remains a snap before the HUD.
+        if inQuasimode {
+            if let owned = wheelOwned(keycode: keycode, shift: shift, kind: lockedKind) {
+                return .wheelOwned(owned)
+            }
+        }
+
         if carbonExacts.containsCarbonExact(
             keyCode: keycode,
             control: control,
@@ -67,14 +76,8 @@ public enum ChordKeyClassifier {
             return .carbonExact
         }
 
-        let inQuasimode = phase == .holding || phase == .expert
-
         if inQuasimode {
-            if let owned = wheelOwned(keycode: keycode, shift: shift, kind: lockedKind) {
-                return .wheelOwned(owned)
-            }
             // Quasimode: every non-modifier key is consumed; unknown = ignore.
-            // Stop tiling still wins while chord-held under a wheel.
             if keycode == 31 { return .stopTiling } // O
             if keycode == 17 { return .panelT } // T — still open panel / suppress
             return .quasimodeIgnore
@@ -105,7 +108,10 @@ public enum ChordKeyClassifier {
         switch keycode {
         case 53: return .escape // Esc
         case 15: return .cycle // R
-        case 48: return shift ? .tabBack : .tabForward // Tab
+        case 48:
+            // Both-profile placement already holds Shift — don't treat Tab as tabBack.
+            if kind == .placement { return .tabForward }
+            return shift ? .tabBack : .tabForward
         case 36, 76: return .confirm // Return / keypad enter
         case 35, 50: return .peek // P / `
         case 7: return .sketchCut // X
@@ -145,11 +151,22 @@ public enum ChordKeyClassifier {
 
     public static func placementSlot(keycode: Int) -> PlacementWheelSlot? {
         switch keycode {
+        // Arrows
         case 123: return .left
         case 124: return .right
         case 126: return .top
         case 125: return .bottom
+        // Physical WASD (ZQSD labels via WheelKeyChrome)
+        case 0: return .left // A
+        case 2: return .right // D
+        case 13: return .top // W
+        case 1: return .bottom // S
         case 49: return .center // Space
+        // Rectangle-style corners (physical U/I/J/K)
+        case 32: return .topLeft // U
+        case 34: return .topRight // I
+        case 38: return .bottomLeft // J
+        case 40: return .bottomRight // K
         default: return nil
         }
     }
@@ -302,6 +319,8 @@ public struct ChordFSM: Equatable, Sendable {
     public private(set) var windowPID: Int32?
     /// Size index while cycling one-shot snaps in the current chord hold.
     public private(set) var oneShotSizeIndex: Int = 0
+    /// After a keyboard petal choice, ignore pointer until `distance` reaches this (pt).
+    public private(set) var pointerResumeDistance: Double = 0
 
     public init() {}
 
@@ -511,11 +530,20 @@ public struct ChordFSM: Equatable, Sendable {
             return ChordFeedResult(actions: [.cancelDelay], consume: false)
         case .expert:
             guard let kind = lockedKind else { return .none }
-            selection = selectionFromPointer(kind: kind, dx: dx, dy: dy)
+            let sel = selectionFromPointer(kind: kind, dx: dx, dy: dy)
+            guard sel != selection else { return .none }
+            selection = sel
             return .none
         case .holding:
             guard let kind = lockedKind else { return .none }
+            // Keyboard petal wins until the pointer actually moves (AltTab-style).
+            if pointerResumeDistance > 0 {
+                if distance < pointerResumeDistance { return .none }
+                pointerResumeDistance = 0
+            }
             let sel = selectionFromPointer(kind: kind, dx: dx, dy: dy)
+            // Same petal → no HUD/preview thrash (pointer poll otherwise fires 20×/s).
+            guard sel != selection else { return .none }
             selection = sel
             return ChordFeedResult(
                 actions: [
@@ -698,6 +726,7 @@ public struct ChordFSM: Equatable, Sendable {
 
         case let .wheelOwned(.selectPaving(sector)):
             selection = .paving(sector)
+            if phase == .holding { pointerResumeDistance = 12 }
             swallow(keycode)
             var actions: [ChordAction] = []
             if phase == .holding, let kind = lockedKind {
@@ -706,13 +735,11 @@ public struct ChordFSM: Equatable, Sendable {
             return ChordFeedResult(actions: actions, consume: true)
 
         case let .wheelOwned(.selectPlacement(slot)):
-            let current = selection
-            var sizeIndex = 0
-            if case let .placement(t) = current, t.slot == slot {
-                sizeIndex = t.sizeIndex
-            }
-            let target = PlacementCompassTarget(slot: slot, sizeIndex: sizeIndex)
+            let currentTarget: PlacementCompassTarget?
+            if case let .placement(t) = selection { currentTarget = t } else { currentTarget = nil }
+            let target = PlacementCompassTarget.resolveKeyboard(current: currentTarget, requested: slot)
             selection = .placement(target)
+            if phase == .holding { pointerResumeDistance = 12 }
             swallow(keycode)
             var actions: [ChordAction] = []
             if phase == .holding, let kind = lockedKind {
@@ -915,6 +942,7 @@ public struct ChordFSM: Equatable, Sendable {
         windowID = nil
         windowPID = nil
         oneShotSizeIndex = 0
+        pointerResumeDistance = 0
     }
 
     private func makeWheelPayload() -> ChordApplyPayload? {

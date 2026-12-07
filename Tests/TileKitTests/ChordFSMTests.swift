@@ -440,6 +440,28 @@ struct ChordFSMTests {
         #expect(feed(&fsm, .keyDown(.wheelOwned(.sketchCut), keycode: 7), context: &ctx).actions == [.sketchCut])
     }
 
+    @Test("Holding placement: Tab advances app even when Shift is held for the chord")
+    func placementTabIgnoresChordShift() {
+        #expect(
+            ChordKeyClassifier.classify(
+                keycode: 48,
+                shift: true,
+                phase: .holding,
+                lockedKind: .placement,
+                snapEnabled: { _ in false },
+                carbonExacts: BindingSnapshot()
+            ) == .wheelOwned(.tabForward)
+        )
+        var fsm = ChordFSM()
+        var ctx = bothCtx()
+        _ = feed(&fsm, .chordDown(shift: true, leftOption: nil, rightOption: nil), context: &ctx)
+        _ = feed(&fsm, .delayElapsed, context: &ctx)
+        #expect(fsm.lockedKind == .placement)
+        let r = feed(&fsm, .keyDown(.wheelOwned(.tabForward), keycode: 48), context: &ctx)
+        #expect(r.actions == [.cycleMain(forward: true)])
+        #expect(r.consume)
+    }
+
     @Test("profileChanged suppresses Armed when both wheels disabled")
     func profileDisablesWheels() {
         var fsm = ChordFSM()
@@ -493,11 +515,33 @@ struct ChordFSMTests {
         #expect(fsm.swallowedKeycodes.isEmpty)
     }
 
-    @Test("classifier prefers carbonExact over panelT / quasimode")
-    func classifierCarbonExactWins() {
+    @Test("classifier: HUD visible → wheelOwned beats Carbon arrows; Armed → Carbon wins")
+    func classifierWheelOwnsArrowsWhenHolding() {
         let carbon = BindingSnapshot(chords: [
+            CarbonChord(keyCode: 123, control: true, option: true, shift: false, command: false),
             CarbonChord(keyCode: 17, control: true, option: true, shift: false, command: false),
         ])
+        #expect(
+            ChordKeyClassifier.classify(
+                keycode: 123,
+                shift: false,
+                phase: .holding,
+                lockedKind: .paving,
+                snapEnabled: { _ in true },
+                carbonExacts: carbon
+            ) == .wheelOwned(.selectPaving(.left))
+        )
+        #expect(
+            ChordKeyClassifier.classify(
+                keycode: 123,
+                shift: false,
+                phase: .armed,
+                lockedKind: nil,
+                snapEnabled: { _ in true },
+                carbonExacts: carbon
+            ) == .carbonExact
+        )
+        // T is not wheel-owned → Carbon still wins even while Holding.
         #expect(
             ChordKeyClassifier.classify(
                 keycode: 17,
@@ -508,15 +552,174 @@ struct ChordFSMTests {
                 carbonExacts: carbon
             ) == .carbonExact
         )
+    }
+
+    @Test("Holding pointerMoved with same petal emits nothing")
+    func holdingPointerSameSelectionIsNoop() {
+        var fsm = ChordFSM()
+        var ctx = bothCtx()
+        _ = feed(&fsm, .chordDown(shift: false, leftOption: nil, rightOption: nil), context: &ctx)
+        _ = feed(&fsm, .delayElapsed, context: &ctx)
+        #expect(fsm.phase == .holding)
+        #expect(fsm.selection == .paving(.center))
+        // Identical center vector twice → no HUD thrash.
+        let first = feed(&fsm, .pointerMoved(dx: 0, dy: 0, threshold: 40), context: &ctx)
+        #expect(first.actions.isEmpty)
+        let again = feed(&fsm, .pointerMoved(dx: 0, dy: 0, threshold: 40), context: &ctx)
+        #expect(again.actions.isEmpty)
+        #expect(fsm.selection == .paving(.center))
+    }
+
+    @Test("Holding keyboard left then same-point polls keep left")
+    func holdingKeyboardBeatsStationaryPointer() {
+        var fsm = ChordFSM()
+        var ctx = bothCtx()
+        _ = feed(&fsm, .chordDown(shift: false, leftOption: nil, rightOption: nil), context: &ctx)
+        _ = feed(&fsm, .delayElapsed, context: &ctx)
+        let left = feed(&fsm, .keyDown(.wheelOwned(.selectPaving(.left)), keycode: 123), context: &ctx)
+        #expect(left.consume)
+        #expect(fsm.selection == .paving(.left))
+        #expect(fsm.pointerResumeDistance == 12)
+        // Three stationary polls (dx/dy under resume gate) → no HUD thrash, stay left.
+        for _ in 0 ..< 3 {
+            let r = feed(&fsm, .pointerMoved(dx: 0, dy: 0, threshold: 40), context: &ctx)
+            #expect(r.actions.isEmpty)
+        }
+        #expect(fsm.selection == .paving(.left))
+    }
+
+    @Test("Holding keyboard left then 20pt pointer move yields to pointer")
+    func holdingPointerResumesAfterKeyboard() {
+        var fsm = ChordFSM()
+        var ctx = bothCtx()
+        _ = feed(&fsm, .chordDown(shift: false, leftOption: nil, rightOption: nil), context: &ctx)
+        _ = feed(&fsm, .delayElapsed, context: &ctx)
+        _ = feed(&fsm, .keyDown(.wheelOwned(.selectPaving(.left)), keycode: 123), context: &ctx)
+        let r = feed(&fsm, .pointerMoved(dx: 80, dy: 0, threshold: 40), context: &ctx)
+        #expect(fsm.pointerResumeDistance == 0)
+        #expect(fsm.selection == .paving(.right))
+        #expect(r.actions.contains { if case .updateHUD(.paving(.right)) = $0 { return true }; return false })
+    }
+
+    @Test("placementSlot maps arrows, WASD, space, and U/I/J/K corners")
+    func placementSlotKeyboardMap() {
+        #expect(ChordKeyClassifier.placementSlot(keycode: 123) == .left)
+        #expect(ChordKeyClassifier.placementSlot(keycode: 124) == .right)
+        #expect(ChordKeyClassifier.placementSlot(keycode: 126) == .top)
+        #expect(ChordKeyClassifier.placementSlot(keycode: 125) == .bottom)
+        #expect(ChordKeyClassifier.placementSlot(keycode: 0) == .left) // A
+        #expect(ChordKeyClassifier.placementSlot(keycode: 2) == .right) // D
+        #expect(ChordKeyClassifier.placementSlot(keycode: 13) == .top) // W
+        #expect(ChordKeyClassifier.placementSlot(keycode: 1) == .bottom) // S
+        #expect(ChordKeyClassifier.placementSlot(keycode: 49) == .center) // Space
+        #expect(ChordKeyClassifier.placementSlot(keycode: 32) == .topLeft) // U
+        #expect(ChordKeyClassifier.placementSlot(keycode: 34) == .topRight) // I
+        #expect(ChordKeyClassifier.placementSlot(keycode: 38) == .bottomLeft) // J
+        #expect(ChordKeyClassifier.placementSlot(keycode: 40) == .bottomRight) // K
+        #expect(ChordKeyClassifier.placementSlot(keycode: 15) == nil) // R = cycle, not a slot
+    }
+
+    @Test("Holding placement owns WASD and corner keys over Carbon")
+    func classifierPlacementOwnsKeyboardWhenHolding() {
+        let carbon = BindingSnapshot(chords: [
+            CarbonChord(keyCode: 13, control: true, option: true, shift: false, command: false), // W
+            CarbonChord(keyCode: 32, control: true, option: true, shift: false, command: false), // U
+        ])
         #expect(
             ChordKeyClassifier.classify(
-                keycode: 17,
+                keycode: 13,
                 shift: false,
-                phase: .armed,
-                lockedKind: nil,
-                snapEnabled: { _ in false },
+                phase: .holding,
+                lockedKind: .placement,
+                snapEnabled: { _ in true },
                 carbonExacts: carbon
-            ) == .carbonExact
+            ) == .wheelOwned(.selectPlacement(.top))
         )
+        #expect(
+            ChordKeyClassifier.classify(
+                keycode: 32,
+                shift: false,
+                phase: .holding,
+                lockedKind: .placement,
+                snapEnabled: { _ in true },
+                carbonExacts: carbon
+            ) == .wheelOwned(.selectPlacement(.topLeft))
+        )
+    }
+
+    @Test("Holding placement keyboard picks corner and R cycles size")
+    func holdingPlacementKeyboardAndCycle() {
+        var fsm = ChordFSM()
+        var ctx = bothCtx()
+        _ = feed(&fsm, .chordDown(shift: true, leftOption: nil, rightOption: nil), context: &ctx)
+        _ = feed(&fsm, .delayElapsed, context: &ctx)
+        #expect(fsm.lockedKind == .placement)
+        let corner = feed(
+            &fsm,
+            .keyDown(.wheelOwned(.selectPlacement(.topLeft)), keycode: 32),
+            context: &ctx
+        )
+        #expect(corner.consume)
+        #expect(fsm.selection == .placement(PlacementCompassTarget(slot: .topLeft, sizeIndex: 0)))
+        #expect(corner.actions.contains {
+            if case .updateHUD(.placement(let t)) = $0 { return t.slot == .topLeft }
+            return false
+        })
+
+        _ = feed(
+            &fsm,
+            .keyDown(.wheelOwned(.selectPlacement(.left)), keycode: 123),
+            context: &ctx
+        )
+        #expect(fsm.selection == .placement(PlacementCompassTarget(slot: .left, sizeIndex: 0)))
+        let cycle = feed(&fsm, .keyDown(.wheelOwned(.cycle), keycode: 15), context: &ctx)
+        #expect(fsm.selection == .placement(PlacementCompassTarget(slot: .left, sizeIndex: 1)))
+        #expect(cycle.actions.contains {
+            if case .updateHUD(.placement(let t)) = $0 {
+                return t.slot == .left && t.sizeIndex == 1
+            }
+            return false
+        })
+    }
+
+    @Test("Holding placement: repeat arrow cycles size; perpendicular makes quarter")
+    func holdingPlacementArrowCompose() {
+        var fsm = ChordFSM()
+        var ctx = bothCtx()
+        _ = feed(&fsm, .chordDown(shift: true, leftOption: nil, rightOption: nil), context: &ctx)
+        _ = feed(&fsm, .delayElapsed, context: &ctx)
+
+        _ = feed(&fsm, .keyDown(.wheelOwned(.selectPlacement(.left)), keycode: 123), context: &ctx)
+        #expect(fsm.selection == .placement(PlacementCompassTarget(slot: .left, sizeIndex: 0)))
+
+        let again = feed(
+            &fsm,
+            .keyDown(.wheelOwned(.selectPlacement(.left)), keycode: 123),
+            context: &ctx
+        )
+        #expect(fsm.selection == .placement(PlacementCompassTarget(slot: .left, sizeIndex: 1)))
+        #expect(again.actions.contains {
+            if case .updateHUD(.placement(let t)) = $0 { return t.sizeIndex == 1 }
+            return false
+        })
+
+        let third = feed(
+            &fsm,
+            .keyDown(.wheelOwned(.selectPlacement(.left)), keycode: 123),
+            context: &ctx
+        )
+        #expect(fsm.selection == .placement(PlacementCompassTarget(slot: .left, sizeIndex: 2)))
+        #expect(third.consume)
+
+        let quarter = feed(
+            &fsm,
+            .keyDown(.wheelOwned(.selectPlacement(.top)), keycode: 126),
+            context: &ctx
+        )
+        #expect(fsm.selection == .placement(PlacementCompassTarget(slot: .topLeft, sizeIndex: 0)))
+        #expect(quarter.actions.contains {
+            if case .updateHUD(.placement(let t)) = $0 { return t.slot == .topLeft }
+            return false
+        })
     }
 }

@@ -31,6 +31,13 @@ struct UsageOnboardingView: View {
                     tint: TileKitTheme.warn
                 )
             }
+
+            TileKitCallout(
+                symbol: "keyboard",
+                title: L10n.t(.usageThirdsDifferFromRectangle),
+                detail: "",
+                tint: TileKitTheme.textSecondary
+            )
         }
         .padding(24)
         .frame(width: 440 * CGFloat(model.panelTextScale))

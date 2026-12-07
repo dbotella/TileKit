@@ -263,6 +263,11 @@ final class LayoutWheelController {
         }
     }
 
+    /// Carbon `RegisterEventHotKey` path (ADR 029) — apply immediately with size index.
+    func applyCarbonSnap(_ action: RectangleSnapAction, sizeIndex: Int) {
+        applyRectangleSnap(action, sizeIndex: sizeIndex)
+    }
+
     private func applyRectangleSnap(_ action: RectangleSnapAction, sizeIndex: Int = 0) {
         guard let model else { return }
         let placement = PlacementAction.from(snap: action)
@@ -318,14 +323,16 @@ final class LayoutWheelController {
         journal.record(key)
     }
 
+    /// Display-side pointer callback. Selection is owned by ChordFSM (ADR 028);
+    /// this only cancels idle help / sketch drag — no `updatePointer` rewrite.
     private func moved(to point: NSPoint, isSeed: Bool = false) {
-        guard var wheel = session, !cancelled else { return }
+        guard session != nil, !cancelled else { return }
         if historyCursor.current != nil { return }
         if sketchActive {
             handleSketchDrag(to: point, isSeed: isSeed)
             return
         }
-        // Idea 5: hold still 1s → help. Moving away from open point cancels it.
+        // Hold still 1s → help. Moving away from open point cancels it.
         if !isSeed, let origin = helpOrigin {
             let dx = point.x - origin.x
             let dy = point.y - origin.y
@@ -333,30 +340,15 @@ final class LayoutWheelController {
                 idleHelpWork?.cancel()
                 if showIdleHelp {
                     showIdleHelp = false
+                    if let wheel = session {
+                        refreshHUD(session: wheel)
+                    }
                 }
             }
         }
-        // Keyboard choice wins until the mouse actually moves away from the latch.
-        if let latch = mouseLatchPoint {
-            let dx = point.x - latch.x
-            let dy = point.y - latch.y
-            if hypot(dx, dy) < mouseLatchSlop {
-                return
-            }
-            mouseLatchPoint = nil
-        }
-        let previous = wheel.selectedSector
-        // Aim at petals: deltas from HUD center (AppKit Y up → session +dy = down).
-        wheel.updatePointer(
-            dx: point.x - hudCenter.x,
-            dy: hudCenter.y - point.y
-        )
-        session = wheel
-        refreshHUD(session: wheel)
-        refreshPreview()
-        if wheel.selectedSector != previous {
-            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-        }
+        // Seed at begin: keep session default petal; FSM pointer path drives aiming
+        // when « Viser à la souris » is on (via updateHUD).
+        _ = isSeed
     }
 
     private func selectSector(_ sector: LayoutWheelSector) {

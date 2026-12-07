@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppSession.model.migratePlacementBindingsIfNeeded()
         _ = UsagePresetStore.needsOnboarding()
         AppSession.model.reloadUsagePresentation()
-        HotkeyMonitor.shared.setHandler {
+        CarbonHotKeyCenter.shared.onPanel = {
             // Cancel any in-flight wheel so ⌃⌥T never also applies a layout on release.
             ModifierHoldMonitor.shared.notePanelChord()
             Task { @MainActor in
@@ -52,13 +52,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 SelectorPanelController.shared.toggle()
             }
         }
+        CarbonHotKeyCenter.shared.onSnap = { action, sizeIndex in
+            Task { @MainActor in
+                LayoutWheelController.shared.applyCarbonSnap(action, sizeIndex: sizeIndex)
+            }
+        }
         switch HotkeyMonitor.shared.start() {
         case .registered:
-            // BindingRegistry updated inside HotkeyMonitor.start/stop (same transaction).
             AppSession.model.hotkeyStatus = "⌃⌥T"
+            AppSession.model.refreshCarbonBindingStatuses()
         case .failed(let status):
             AppSession.model.hotkeyStatus = "hotkey unavailable (\(status))"
             AppSession.model.lastMessage = "Control-Option-T registration failed (status \(status))"
+            AppSession.model.refreshCarbonBindingStatuses()
         }
         InputInterceptionController.shared.attach(model: AppSession.model)
         // Event tap always on (snaps + optional wheels). Arming gated by hold settings.
@@ -161,6 +167,9 @@ struct MenuBarRoot: View {
             model.capturePlacementTarget()
             model.prepareSelectorPresentation()
             model.reloadDeskRecipes()
+            model.refreshSecureInput()
+            model.refreshCarbonBindingStatuses()
+            model.refreshHotkeyStatusChip()
         }
         .sheet(isPresented: $model.showDiscoverySheet) {
             ShortcutsSheet(model: model)
@@ -234,6 +243,8 @@ struct MenuBarRoot: View {
             || model.deskChrome == .unavailable
             || !model.lastError.isEmpty
             || model.inputInterceptionSuspended
+            || model.secureInputActive
+            || !model.carbonBindingFailures.isEmpty
     }
 
     @ViewBuilder
@@ -256,6 +267,16 @@ struct MenuBarRoot: View {
                 Button(L10n.t(.menuActionResume)) { InputInterceptionController.shared.setSuspended(false) }
                     .controlSize(.small)
             }
+        } else if model.secureInputActive {
+            TileKitErrorBanner(
+                message: "Saisie sécurisée active — maintiens indisponibles (snaps Carbon OK)"
+            ) { EmptyView() }
+        } else if !model.carbonBindingFailures.isEmpty {
+            // Provisional: only shows when RegisterEventHotKey fails (e.g. -9878).
+            // Scenario B may show both apps succeed and both receive — needs prefs detect.
+            TileKitErrorBanner(
+                message: "\(model.carbonBindingFailures.count) raccourci(s) Carbon en conflit (souvent Rectangle)"
+            ) { EmptyView() }
         } else if case .unavailable = model.deskChrome {
             TileKitErrorBanner(message: UserFacingCopy.unavailableSpaces())
         } else if !model.lastError.isEmpty {

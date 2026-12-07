@@ -26,6 +26,10 @@ final class AppModel {
     var minimumSizes: [LayoutSize] = []
     var focusedKind: LayoutKind?
     var hotkeyStatus: String = "⌃⌥T"
+    /// Secure Event Input active (Ghostty / password fields) — holds/tap mute, Carbon snaps may live.
+    var secureInputActive: Bool = false
+    /// Catalog IDs whose Carbon registration failed (e.g. conflict with Rectangle).
+    var carbonBindingFailures: [(id: String, status: OSStatus)] = []
     var spaceNames = SpaceIdentityStore.loadOrEmpty()
     var spaceConfigs = SpaceConfigStore.loadOrEmpty()
     /// Preferred primary-pane app owner for this Space (nil = frontmost).
@@ -324,6 +328,9 @@ final class AppModel {
         showPlacementInMenu = PlacementBindingStore.showInMenu()
         placementBindingsEpoch &+= 1
         syncChordContextFromSettings()
+        _ = HotkeyMonitor.shared.start()
+        refreshCarbonBindingStatuses()
+        refreshHotkeyStatusChip()
         updateMenuBarIcon()
     }
 
@@ -358,6 +365,16 @@ final class AppModel {
     var wheelHoldEnabled: Bool {
         _ = placementBindingsEpoch
         return WheelHoldSettings.isEnabled()
+    }
+
+    var wheelAimWithMouseEnabled: Bool {
+        _ = placementBindingsEpoch
+        return WheelPointerSettings.aimWithMouseEnabled()
+    }
+
+    var wheelExpertFlickEnabled: Bool {
+        _ = placementBindingsEpoch
+        return WheelPointerSettings.expertFlickEnabled()
     }
 
     var placementWheelHoldEnabled: Bool {
@@ -399,6 +416,22 @@ final class AppModel {
             : "\(L10n.t(.placementWheelHoldToggle)) · off"
     }
 
+    func setWheelAimWithMouseEnabled(_ enabled: Bool) {
+        WheelPointerSettings.setAimWithMouseEnabled(enabled)
+        placementBindingsEpoch &+= 1
+        lastMessage = enabled
+            ? L10n.t(.wheelAimWithMouseToggle)
+            : "\(L10n.t(.wheelAimWithMouseToggle)) · off"
+    }
+
+    func setWheelExpertFlickEnabled(_ enabled: Bool) {
+        WheelPointerSettings.setExpertFlickEnabled(enabled)
+        placementBindingsEpoch &+= 1
+        lastMessage = enabled
+            ? L10n.t(.wheelExpertFlickToggle)
+            : "\(L10n.t(.wheelExpertFlickToggle)) · off"
+    }
+
     var wheelSideDistinctionEnabled: Bool {
         _ = placementBindingsEpoch
         return WheelSideDistinctionSettings.isEnabled()
@@ -421,6 +454,7 @@ final class AppModel {
     }
 
     func refreshHotkeyStatusChip() {
+        refreshSecureInput()
         guard !inputInterceptionSuspended else {
             hotkeyStatus = "suspendu"
             return
@@ -431,15 +465,33 @@ final class AppModel {
         }
         let tiling = WheelHoldSettings.isEnabled()
         let placement = PlacementWheelHoldSettings.isEnabled()
+        var base: String
         switch (tiling, placement) {
         case (true, true):
-            hotkeyStatus = "⌃⌥ · ⌃⌥⇧ · ⌃⌥T"
+            base = "⌃⌥ · ⌃⌥⇧ · ⌃⌥T"
         case (true, false):
-            hotkeyStatus = "⌃⌥ hold · ⌃⌥T"
+            base = "⌃⌥ hold · ⌃⌥T"
         case (false, true):
-            hotkeyStatus = "⌃⌥ place · ⌃⌥T"
+            base = "⌃⌥ place · ⌃⌥T"
         case (false, false):
-            hotkeyStatus = "⌃⌥T"
+            base = "⌃⌥T"
+        }
+        if secureInputActive {
+            base += " · saisie sécurisée"
+        }
+        if !carbonBindingFailures.isEmpty {
+            base += " · \(carbonBindingFailures.count) conflit"
+        }
+        hotkeyStatus = base
+    }
+
+    func refreshSecureInput() {
+        secureInputActive = SecureInputProbe.isEnabled()
+    }
+
+    func refreshCarbonBindingStatuses() {
+        carbonBindingFailures = CarbonHotKeyCenter.shared.failedBindings().map {
+            (id: $0.0, status: $0.1)
         }
     }
 
@@ -888,6 +940,9 @@ final class AppModel {
         PlacementBindingStore.setEnabled(action, enabled)
         placementBindingsEpoch &+= 1
         syncChordContextFromSettings()
+        // Same transaction as UserDefaults: re-batch Carbon + BindingRegistry.
+        _ = HotkeyMonitor.shared.start()
+        refreshCarbonBindingStatuses()
         lastMessage = enabled
             ? "\(PlacementApplyService.displayLabel(for: action)) · raccourci ON"
             : "\(PlacementApplyService.displayLabel(for: action)) · raccourci OFF"

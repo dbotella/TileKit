@@ -200,6 +200,30 @@ public enum WheelHoldSettings {
     }
 }
 
+/// Pointer → wheel aiming (ADR 028 poll). Aiming off by default after 0.28.6 flicker.
+public enum WheelPointerSettings {
+    public static let aimKey = "wheel.aimWithMouse"
+    public static let expertFlickKey = "wheel.expertFlickWithMouse"
+
+    /// Holding HUD follows the pointer. Default **off**.
+    public static func aimWithMouseEnabled(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: aimKey)
+    }
+
+    public static func setAimWithMouseEnabled(_ enabled: Bool, defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: aimKey)
+    }
+
+    /// Armed → Expert via mouse flick. Default **off** (same as aim — keyboard-only wheel for now).
+    public static func expertFlickEnabled(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: expertFlickKey)
+    }
+
+    public static func setExpertFlickEnabled(_ enabled: Bool, defaults: UserDefaults = .standard) {
+        defaults.set(enabled, forKey: expertFlickKey)
+    }
+}
+
 public enum UsagePresetStore {
     public static let onboardingKey = "usage.onboardingCompleted.v1"
     public static let daemonWantedKey = "usage.daemonWanted"

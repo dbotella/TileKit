@@ -12,7 +12,8 @@ public enum SystemDiscovery {
             skyLight: skyLight.availability,
             displays: displays,
             spaces: spaces,
-            windowManagers: WindowManagerProbe.detect()
+            windowManagers: WindowManagerProbe.detect(),
+            secureKeyboardEntry: SecureInputProbe.isEnabled()
         )
     }
 

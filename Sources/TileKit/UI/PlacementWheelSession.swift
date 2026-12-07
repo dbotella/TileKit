@@ -145,6 +145,42 @@ public struct PlacementCompassTarget: Equatable, Sendable {
             )
         ]
     }
+
+    /// Keyboard navigation while the placement HUD is open (right hand on arrows).
+    /// - Same cardinal again → cycle ½ → ⅔ → ⅓ (Rectangle-style).
+    /// - Perpendicular cardinal → compose a quarter (left then up → top-left).
+    /// - Anything else → jump to `requested` at size 0.
+    public static func resolveKeyboard(
+        current: PlacementCompassTarget?,
+        requested: PlacementWheelSlot
+    ) -> PlacementCompassTarget {
+        guard let current else {
+            return PlacementCompassTarget(slot: requested, sizeIndex: 0)
+        }
+        if current.slot == requested {
+            let maxIndex = maxSizeIndex(for: requested)
+            guard maxIndex > 0 else { return current }
+            let next = (current.sizeIndex + 1) % (maxIndex + 1)
+            return PlacementCompassTarget(slot: requested, sizeIndex: next)
+        }
+        if let corner = Self.corner(from: current.slot, toward: requested) {
+            return PlacementCompassTarget(slot: corner, sizeIndex: 0)
+        }
+        return PlacementCompassTarget(slot: requested, sizeIndex: 0)
+    }
+
+    private static func corner(
+        from: PlacementWheelSlot,
+        toward: PlacementWheelSlot
+    ) -> PlacementWheelSlot? {
+        switch (from, toward) {
+        case (.left, .top), (.top, .left): return .topLeft
+        case (.left, .bottom), (.bottom, .left): return .bottomLeft
+        case (.right, .top), (.top, .right): return .topRight
+        case (.right, .bottom), (.bottom, .right): return .bottomRight
+        default: return nil
+        }
+    }
 }
 
 /// Pure placement compass: direction → place, sizeIndex → ½/⅔/⅓ (or max/center).
@@ -195,6 +231,12 @@ public struct PlacementWheelSession: Equatable, Sendable {
     public mutating func select(_ slot: PlacementWheelSlot) {
         selected = slot
         sizeIndex = 0
+    }
+
+    /// Keyboard / FSM path — keep the rung the chord already resolved.
+    public mutating func apply(_ target: PlacementCompassTarget) {
+        selected = target.slot
+        sizeIndex = min(max(0, target.sizeIndex), PlacementCompassTarget.maxSizeIndex(for: target.slot))
     }
 
     public mutating func cycleSize() {

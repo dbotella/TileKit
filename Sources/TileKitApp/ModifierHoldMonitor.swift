@@ -39,6 +39,10 @@ final class ModifierHoldMonitor: @unchecked Sendable {
     var onPlacementCycle: (() -> Void)?
     var onPlacementEscape: (() -> Void)?
     var onPlacementSelectSlot: ((PlacementWheelSlot) -> Void)?
+    /// Full compass aim (slot + size) from ChordFSM `.updateHUD` / cycle.
+    var onPlacementSelectTarget: ((PlacementCompassTarget) -> Void)?
+    /// Tab / ⇧Tab while the placement HUD owns the chord — cycle target window.
+    var onPlacementCycleApp: ((Bool) -> Void)?
 
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -67,6 +71,14 @@ final class ModifierHoldMonitor: @unchecked Sendable {
     private var cornerDwellArmed = false
 
     private var hudKind: WheelChordKind?
+    private var reenableGuard = TapReenableGuard()
+    private var deferredReenableTimer: CFRunLoopTimer?
+    /// Last polled AppKit point — skip notePointer when movement < noise.
+    private var lastPolledPoint: NSPoint?
+    /// After a keyboard petal choice, ignore pointer until it moves ≥ resume threshold.
+    private var keyboardAnchored = false
+    private let pointerNoise: CGFloat = 2
+    private let pointerResumeAfterKeyboard: CGFloat = 12
 
     private(set) var lastError: String?
     private(set) var isEnabled = false
@@ -214,6 +226,7 @@ final class ModifierHoldMonitor: @unchecked Sendable {
     private func teardownTapLocked() {
         cancelDelayTimer()
         cancelGuardTimer()
+        cancelDeferredReenableTimer()
         if let tap {
             CGEvent.tapEnable(tap: tap, enable: false)
         }
@@ -227,6 +240,8 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         chordWasActive = false
         shiftWasDown = false
         holdOrigin = nil
+        lastPolledPoint = nil
+        keyboardAnchored = false
         hudKind = nil
         mouseButtonDown = false
         cornerDwellWork?.cancel()
@@ -390,15 +405,31 @@ final class ModifierHoldMonitor: @unchecked Sendable {
     }
 
     private func notePointer(_ point: NSPoint) {
+        if let last = lastPolledPoint {
+            let moved = hypot(point.x - last.x, point.y - last.y)
+            if moved < pointerNoise { return }
+        }
+        lastPolledPoint = point
+
         guard let origin = holdOrigin else {
             holdOrigin = point
             return
         }
         let dx = Double(point.x - origin.x)
         let dy = Double(origin.y - point.y)
+        let distance = hypot(dx, dy)
         lastPointerDx = dx
         lastPointerDy = dy
+
+        if keyboardAnchored, distance < Double(pointerResumeAfterKeyboard) {
+            return
+        }
+        if keyboardAnchored, distance >= Double(pointerResumeAfterKeyboard) {
+            keyboardAnchored = false
+        }
+
         _ = handle(event: .pointerMoved(dx: dx, dy: dy, threshold: Double(expertThreshold)))
+        // Display-only callback: controllers must not recompute selection (ADR 028).
         if fsm.phase == .holding {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -411,11 +442,29 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         }
     }
 
+    /// Keyboard chose a petal — re-anchor so stationary polls cannot overwrite it.
+    private func reanchorPointerAfterKeyboard() {
+        let point = NSEvent.mouseLocation
+        holdOrigin = point
+        lastPolledPoint = point
+        lastPointerDx = 0
+        lastPointerDy = 0
+        keyboardAnchored = true
+    }
+
     // MARK: - FSM
 
     @discardableResult
     private func handle(event: ChordEvent) -> ChordFeedResult {
         let result = fsm.feed(event, context: &context, now: ProcessInfo.processInfo.systemUptime)
+        if case .keyDown = event,
+           result.actions.contains(where: {
+               if case .updateHUD = $0 { return true }
+               return false
+           })
+        {
+            reanchorPointerAfterKeyboard()
+        }
         applyActions(result.actions)
         syncTimersAfterFeed()
         return result
@@ -507,20 +556,27 @@ final class ModifierHoldMonitor: @unchecked Sendable {
                     }
                 }
             case let .cycleMain(forward):
-                DispatchQueue.main.async { [weak self] in self?.onCycleMain?(forward) }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    if self.hudKind == .placement || self.fsm.lockedKind == .placement {
+                        self.onPlacementCycleApp?(forward)
+                    } else {
+                        self.onCycleMain?(forward)
+                    }
+                }
             case let .peekChanged(active):
                 DispatchQueue.main.async { [weak self] in self?.onPeekChanged?(active) }
             case .sketchCut:
                 DispatchQueue.main.async { [weak self] in self?.onSketchCut?() }
             case .reenableTap:
-                if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+                reenableTapIfAllowed()
             case .disableTap:
                 if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
             case .enableTap:
                 if tap == nil {
                     DispatchQueue.main.async { [weak self] in self?.start() }
-                } else if let tap {
-                    CGEvent.tapEnable(tap: tap, enable: true)
+                } else {
+                    reenableTapIfAllowed()
                 }
             }
         }
@@ -531,7 +587,11 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         case let .paving(sector):
             onSelectSector?(sector)
         case let .placement(target):
-            onPlacementSelectSlot?(target.slot)
+            if let onPlacementSelectTarget {
+                onPlacementSelectTarget(target)
+            } else {
+                onPlacementSelectSlot?(target.slot)
+            }
         }
     }
 
@@ -554,6 +614,56 @@ final class ModifierHoldMonitor: @unchecked Sendable {
             }
         case let .oneShot(action, sizeIndex, _, _):
             onRectangleSnap?(action, sizeIndex)
+        }
+    }
+
+    /// Loop-style anti-cascade: at most 5 re-enables / 2 s, else pause 2 s (ADR 029).
+    /// On pause, schedule a deferred wake — a disabled tap gets no further events.
+    private func reenableTapIfAllowed() {
+        guard tap != nil else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        switch reenableGuard.decide(at: now) {
+        case .allow:
+            cancelDeferredReenableTimer()
+            if let tap {
+                CGEvent.tapEnable(tap: tap, enable: true)
+            }
+            lastError = nil
+        case let .deferUntil(until):
+            lastError = "tap re-enable paused (cascade guard) until +\(String(format: "%.2f", max(0, until - now)))s"
+            scheduleDeferredReenable(at: until)
+        }
+    }
+
+    private func scheduleDeferredReenable(at until: TimeInterval) {
+        cancelDeferredReenableTimer()
+        let delay = max(0.05, until - ProcessInfo.processInfo.systemUptime)
+        let fireAt = CFAbsoluteTimeGetCurrent() + delay
+        let timer = CFRunLoopTimerCreateWithHandler(
+            kCFAllocatorDefault,
+            fireAt,
+            0,
+            0,
+            0
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.deferredReenableTimer = nil
+            // Tap may have been torn down (suspend / sleep / stop).
+            guard self.tap != nil, self.isEnabled else { return }
+            guard !InputInterceptionSettings.isSuspended, !self.context.suspended else { return }
+            // Direct retry — ChordEvent has no reenableTap; action path would recurse the same way.
+            self.reenableTapIfAllowed()
+        }
+        deferredReenableTimer = timer
+        if let timer, let runLoop = tapRunLoop ?? CFRunLoopGetCurrent() {
+            CFRunLoopAddTimer(runLoop, timer, .commonModes)
+        }
+    }
+
+    private func cancelDeferredReenableTimer() {
+        if let deferredReenableTimer {
+            CFRunLoopTimerInvalidate(deferredReenableTimer)
+            self.deferredReenableTimer = nil
         }
     }
 
@@ -636,7 +746,11 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         ) { [weak self] _ in
             guard let self else { return }
             switch self.fsm.phase {
-            case .armed, .holding, .expert:
+            case .armed:
+                guard WheelPointerSettings.expertFlickEnabled() else { return }
+                self.notePointer(NSEvent.mouseLocation)
+            case .holding, .expert:
+                guard WheelPointerSettings.aimWithMouseEnabled() else { return }
                 self.notePointer(NSEvent.mouseLocation)
             default:
                 break

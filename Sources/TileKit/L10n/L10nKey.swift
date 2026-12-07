@@ -164,17 +164,25 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case usageConfirmDisable
     case usageCancel
     case usageRectangleConflict
+    /// TileKit thirds are E/F/G — not Rectangle’s D / first-two-thirds on E.
+    case usageThirdsDifferFromRectangle
     case usageAppliedPlacement
     case usageAppliedPaving
     case usageAppliedBoth
     case usageAppliedCustom
     case wheelHoldToggle
     case wheelHoldToggleDetail
+    case wheelAimWithMouseToggle
+    case wheelAimWithMouseDetail
+    case wheelExpertFlickToggle
+    case wheelExpertFlickDetail
     case placementWheelHoldToggle
     case placementWheelHoldToggleDetail
     case placementWheelActive
     case placementWheelBanner
     case placementWheelLegend
+    case placementWheelLegendKeys
+    case placementWheelLegendRefine
     case placementWheelIntentHint
     case placementWheelVariantHint
     case placementManagedBanner

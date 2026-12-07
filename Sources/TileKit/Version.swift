@@ -1,4 +1,4 @@
 /// TileKit package / CLI version (Milestone 1 discovery).
 public enum TileKitVersion {
-    public static let string = "0.28.5"
+    public static let string = "0.28.8"
 }

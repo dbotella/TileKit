@@ -2,6 +2,87 @@
 
 All notable changes to the public TileKit tree are recorded here (English).
 
+## [0.28.8] — 2026-12-07 — Placement: arrow keys + Tab target cycle
+
+### Added
+
+- Placement wheel: arrows / WASD with HUD keycaps; **same key** cycles ½→⅔→⅓; **perpendicular** picks a quarter.
+- **Tab** cycles the target window (ring frozen at begin); under ⌃⌥⇧, Tab always advances.
+- Apply keeps the Tab-chosen target (no re-capture of frontmost).
+
+## [0.28.7] — 2026-12-07 — Wheel: arrows + aim with mouse
+
+### Changed
+
+- Arrow keys win over Carbon snaps **while the HUD is visible** (Holding/Expert); ⌃⌥← snaps still work before the HUD.
+- Pointer polling: ignore moves &lt;2 pt; skip HUD updates when the petal is unchanged; keyboard re-anchors origin.
+- Controllers: `moved(to:)` no longer writes selection (FSM alone).
+- Settings: **Aim with mouse** (off by default) and **Expert mouse flick** (on).
+
+## [0.28.6] — 2026-12-07 — Carbon snaps + BindingRegistry
+
+### Changed
+
+- **CarbonHotKeyCenter** registers ⌃⌥T + enabled placement snaps in **one batch**, then a single `BindingRegistry.publishRegistered`.
+- Event tap: exact Carbon matches → Suppressed without consuming; reactivation guard (max 5 / 2 s) with deferred restart (avoids a dead tap).
+- `tilectl doctor` + menu badge: Secure Keyboard Entry; Carbon conflicts listed.
+- Onboarding tiers use E/F/G (not Rectangle’s D/E set; T opens the panel).
+
+## [0.28.5] — 2026-12-07 — Menu bar: Tile / Main / Place
+
+### Changed
+
+- Menu restructured: header + **Main** (orange badge when inferred) → **Tile this desk** / **Change layout** → **Place “…”** → footer.
+- Glyph template icons; **Other layouts… ⌃⌥T** and **Stop tiling ⌃⌥O** in the tiling section.
+- Desks section only when recipes exist.
+
+## [0.28.4] — 2026-12-07 — Main window in the menu
+
+### Fixed
+
+- Opening the menu no longer clears `rememberedFrontmostPID`: TileKit itself is ignored, not a reset.
+- Main resolution uses the remembered PID parameter, not live menu focus.
+
+### Added
+
+- **Main** / **Would be main** row under the desk header, with `pinned` / `app` / `followed` / `inferred` badges.
+- **Change** submenu: eligible windows, checkmark, pin by `windowID`; **Unpin** when pinned.
+
+## [0.28.3] — 2026-12-07 — `main clear` also clears preferred app
+
+### Fixed
+
+- `tilectl main clear` now clears both the pin and the preferred app (session + SpaceConfig).
+
+## [0.28.2] — 2026-12-07 — Main = z-order, not oldest ID
+
+### Fixed
+
+- Without pin / app / usable frontmost, main is the **topmost** window (CGWindowList order), not the oldest `CGWindowID`.
+- Source `zorder` in `tilectl main` / labels; TileKit PID never captured as frontmost.
+
+## [0.28.1] — 2026-12-07 — Sticky input + main resolution
+
+### Fixed
+
+- Stop consuming keystrokes outside ⌃⌥ (avoids “typing into the void” then deferred commands).
+- Dropped `mouseMoved` from the tap mask; pointer polled by timer on the tap thread during Armed/Holding/Expert.
+- `GuardChordReleased` unsticks the FSM when the chord is already released.
+- Fuzzy main-app match (“Grok” → “Grok Desktop”); frontmost bootstrap at begin — no silent alphabetical fallback.
+
+## [0.28.0] — 2026-12-07 — Chord input chain (ADR 028)
+
+### Changed
+
+- **One pure FSM** (`ChordFSM`) for both wheels and all ⌃⌥ chords (T / M / O / snaps / hold / expert) — synchronous `feed`, deterministic `consume`, epoch, `PendingApply`.
+- **CGEventTap on a dedicated thread** (`TileKit.ChordTap`) with arming delay and 100 ms guard.
+- Kind locked at arm / expert (⇧ may change the candidate only while `Armed`).
+- Quasimode Holding/Expert consumes any non-modifier key.
+- One-shot snaps: `PendingApply` + zone preview (no AX under hold); ½→⅔→⅓ cycle during hold and across chords.
+- Wheel begin: no Accessibility prompt / sync refresh mid-gesture.
+- Settings (wheels / snaps / side) → `reloadContextFromSettings` on the tap thread.
+- Carbon ⌃⌥T remains a fallback when the tap is absent.
+
 ## [0.27.14] — 2026-12-07 — Placement chords + stop-tiling
 
 ### Added
@@ -44,134 +125,25 @@ Explicit switches: tiling (layouts) and positioning (snaps) can be on independen
 
 ### Fixed
 
-- **⌘+ / ⌘− text size** in the layout selector: fonts scale via `tkFont` + `\.tkTextScale` instead of `scaleEffect` (blurry text, grid clipped by the panel). 27 call sites updated in `LayoutSelectorView`, `SuggestedLayoutsList`, `CurrentLayoutCard`.
-- Panel width = 560 pt × scale (capped at 90% of the screen); immediate relayout when scale changes while the panel is open (`relayoutIfVisible`).
+- **⌘+ / ⌘− text size** in the layout selector: fonts scale via `tkFont` + `\.tkTextScale` instead of `scaleEffect`.
 
 ### Added
 
-- `TileKitTheme`: `EnvironmentValues.tkTextScale`, `View.tkFont(_:weight:design:)`, and `tkFont(size:…)` — style sizes read from AppKit, reusable across surfaces.
+- `TileKitTheme`: `EnvironmentValues.tkTextScale`, `View.tkFont(_:weight:design:)`.
 
 ## [0.20.1] — 2026-12-06 — Menu bar Extra: polish
 
 ### Fixed
 
-- **No hard-coded menu strings**: banners, actions, tooltips, empty states, and “New desk…” go through `L10n` (18 FR/EN keys). Undo toast too.
-- **⌘+ / ⌘− text size**: the menu scales fonts and width instead of `scaleEffect` (blurry / clipped content).
-- **Undo / Disable** side-by-side on the subtitle row with a 24 pt hit target (replacing stacked icons with no margin).
-- **“Save this desk”** no longer overwrites a recipe with the same name (`upsert` by name): appends “(2)”, “(3)”, …
-- Desk list capped at 4 with **“All desks…”** beyond that (previously later entries vanished).
-- Policy badge: icon + label (never colour alone); keys 1–3 in monospace capsules.
+- No hard-coded menu strings; **⌘+ / ⌘−** text size; Undo / Disable hit targets; desk list capping.
 
 ## [0.20.0] — 2026-12-06 — FR·EN localization + colour vision
 
 ### Added
 
-- **Full Français / English localization** (`L10n`): Settings, menu, layouts, intents, shortcuts, policies.
-- **Selectable keyboard dispositions**: Auto, AZERTY FR/BE, QWERTY US/UK/CA, QWERTZ — with spatial key preview; live TIS in Auto.
-- Language picker in Appearance (System / Français / English).
-
-### Changed
-
-- Version **0.20.0**.
-- The 0.19 “String Catalogs FR·EN” limitation is met via in-code catalogues (SPM).
+- Full Français / English localization (`L10n`).
+- Selectable keyboard dispositions; language picker in Appearance.
 
 ## [0.19.0] — 2026-12-06 — Design system & Settings
 
-### Added
-
-- **TileKit Design System** (`TileKitTheme`): petrol accent, callouts, section cards, keycaps, status pills, empty/error/undo toast — verdict + symbol, never colour alone.
-- **Sidebar Settings** (`SettingsRoot` / `NavigationSplitView`): General, Appearance, Shortcuts, Wheel & gestures, Placement, Tiling, Desks, Applications, Permissions, Diagnostics, About — searchable sidebar.
-- **Shortcuts Settings**: All / Global / Contextual navigation + text filter; single source `KeybindingCatalog`.
-- **Launch at login**: `SMAppService.mainApp`, opt-in, off by default.
-- Harmonised menu bar / selector / composer / cards (status pills).
-- Wheel themes **Catppuccin**, **Material** (Ocean), and **Dracula**.
-- Lighter **menu bar** (verdict → change → desks → footer); suggestions deduped by geometry; abnormal states only.
-- **MIT license** (`LICENSE`) — © Didier Botella \<didierbotella@duck.com\>; shown in Settings → About.
-
-### Changed
-
-- Monolithic `SettingsPane` replaced; existing controls redistributed (no decorative fake settings).
-- Keycaps unified via `TileKitKeyCap`.
-- **App-wide theme**: presets colour menu, Settings, selector, and wheel via `AppChromePalette`; picker in Appearance.
-- Dark-theme readability: explicit `textPrimary` / `textSecondary` + forced `colorScheme` (MenuBarExtra / NSPanel).
-- **Colour vision**: deuteranopia, protanopia, tritanopia, achromatopsia — distinct app + wheel palettes (former “Colour-blind” = deuteranopia).
-- Version **0.19.0**.
-
-### Known follow-ups
-
-- Per-binding shortcut record / disable (0.21).
-- Dock / monochrome template app icon still partial.
-
-## [0.18.1] — 2026-12-06 — Readable wheel themes
-
-### Fixed
-
-- Wheel background uses `.regularMaterial` (not `.ultraThinMaterial`); petal opacities are **not** multiplied.
-- Fixed vs adaptive colours unified through `WheelTheme`.
-
-### Added
-
-- Five presets: System, Dark opaque, Light opaque, High contrast, Colour-blind.
-- Background (60–100%) and preview sliders; respect Reduce Transparency / Increase Contrast.
-- Selection = a single token; recommendation = ★ (not a shared tint).
-- Settings: preset picker + live mini-wheel preview.
-
-## [0.18.0] — 2026-12-06 — Main window pin
-
-### Added
-
-- **Per-Space main-window pin** (`MainWindowPin`) with fallback cascade (id → bundle/recently frontmost app → title last).
-- `tilectl main` / `main clear` / `main --json` (`source`: pin|app|frontmost).
-- `tilectl window main` / `promote` (+ `--pin-only`, `--app`, `--id`, `--title`, `--strict`) via `windowOp`.
-- BSP: **never split the primary leaf**; `promoteToLargestLeaf`; area then top-left tie-break.
-- Undo `kind: windowOp` + `previousMainPin` / `appliedMainPin`.
-- ⌃⌥M = pin main; maximize snap opt-in moved to **⌃⌥Z**.
-
-## [0.17.1] — 2026-12-06 — windowOp via daemon
-
-### Fixed
-
-- **`tilectl window …` goes through the daemon** when a Space is managed: IPC `windowOp` → mutate `tilekitd`’s `BSPSession` → AX flush → Undo entry. No concurrent local tree rebuild.
-- **`warp` is a real warp** (remove + reinsert beside neighbour), distinct from `swap`.
-- Clear refusal when Space unmanaged / daemon stopped; `--once` keeps the local one-shot path.
-
-### Added
-
-- `DaemonRequest.windowOp(WindowOpIPC)` + `DynamicTilingRuntime.performWindowOp`.
-
-## [0.17.0] — 2026-12-06 — BSP window CLI
-
-### Added
-
-- Live **`tilectl window …`** AX path: `focus`, `swap`, `warp`, `rotate`, `balance`, `equalize`, `mirror`, `zoom`, `ratio`, plus `--dry-run` / `--json`.
-- `WindowOpsService` + `WindowFocusApplicator` shared engine.
-
-## [0.16.0] — 2026-12-06 — Engineering consolidation
-
-### Fixed / Hardened
-
-- Kill switch “Suspend keyboard” (Settings + menu) — cuts wheel tap, ⌃⌥T Carbon, green button.
-- Option-typing (e.g. AZERTY `|`) never swallowed (`KeyboardConsumePolicy`).
-- keyDown/keyUp symmetry for consume decisions.
-- `mouseMoved` removed from CGEvent tap; pointer follow via NSEvent only while armed/holding.
-- Sleep/wake: taps stopped on sleep, rebuilt on wake.
-
-## [0.15.2] — 2026-12-06 — Freeze: ⌃⌥ collisions, safe peek
-
-### Fixed / Changed
-
-- Single-window snaps **off by default**; ⌃⌥← restored. Opt-in in Settings.
-- Peek is overlay preview only (no AX move); orphan snapshot restore on launch.
-- Rectangle / WM detection in Settings; local `gesture-usage.json` journal.
-
-## [0.15.1] – [0.12.0] — 2026-12-06
-
-Sticky dynamic window order; Rectangle-style snaps / corners / sketch / history; wheel refine & desk fill; pass-through ⌃⌥; global shortcuts help. See commit history for full detail.
-
-## [0.11.x] – [0.8.0] — 2026-12-05/06
-
-Layout wheel, workspace composer, desk recipes, green-button maximize, Space-aware menu bar, graphical selector, parametric layouts, main-window designation.
-
-## [0.7.0] – [0.0.0] — 2026-12-05
-
-Native dynamic runtime, Swift yabai-core port, unified layout registry + profiles, BSP apply `--once`, layout preview/engine, system discovery, Phase 0 architecture.
+Settings chrome and design tokens for the menu-bar app.

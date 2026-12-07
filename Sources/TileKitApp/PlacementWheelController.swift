@@ -22,6 +22,9 @@ final class PlacementWheelController {
     private var pendingApplyTarget: PlacementCompassTarget?
     /// Frozen at begin — no rediscovery on pointer moves.
     private var previewSnapshot: PreviewSnapshot?
+    /// Eligible windows frozen at begin for Tab cycling (CG only — no AX).
+    private var targetCandidates: [TargetCandidate] = []
+    private var keyChrome: WheelKeyChrome = .azerty
 
     private struct PreviewSnapshot {
         var current: LayoutRect
@@ -29,6 +32,13 @@ final class PlacementWheelController {
         var siblingCount: Int
         var workArea: LayoutRect
         var gap: Double
+    }
+
+    private struct TargetCandidate {
+        var id: UInt32
+        var pid: Int32
+        var ownerName: String
+        var frame: LayoutRect
     }
 
     func attach(model: AppModel) {
@@ -54,11 +64,24 @@ final class PlacementWheelController {
         ModifierHoldMonitor.shared.onPlacementSelectSlot = { [weak self] slot in
             self?.selectSlot(slot)
         }
+        ModifierHoldMonitor.shared.onPlacementSelectTarget = { [weak self] target in
+            self?.applyTarget(target)
+        }
+        ModifierHoldMonitor.shared.onPlacementCycleApp = { [weak self] forward in
+            self?.cycleApp(forward: forward)
+        }
     }
 
     func selectSlot(_ slot: PlacementWheelSlot) {
         guard var wheel = session else { return }
         wheel.select(slot)
+        session = wheel
+        publishIfNeeded(force: true)
+    }
+
+    func applyTarget(_ target: PlacementCompassTarget) {
+        guard var wheel = session else { return }
+        wheel.apply(target)
         session = wheel
         publishIfNeeded(force: true)
     }
@@ -83,6 +106,7 @@ final class PlacementWheelController {
         guard model.accessibilityTrusted else { return }
         cancelled = false
         pendingApplyTarget = nil
+        keyChrome = WheelKeyboardLayout.currentChrome()
         isManagedDesk = model.isPlacementDeskManaged
         managedBanner = isManagedDesk ? L10n.t(.placementManagedBanner) : nil
         // Prefer IDs already tracked via NSWorkspace (0.22).
@@ -95,12 +119,14 @@ final class PlacementWheelController {
         session = wheel
         lastPublishedTarget = nil
         previewSnapshot = nil
+        targetCandidates = []
         LayoutPreviewOverlayController.shared.hide()
         PlacementPreviewOverlayController.shared.hide()
         // HUD immediately; CG snapshot joins asynchronously (ADR 028).
         PlacementWheelHUDController.shared.show(
             session: wheel,
             at: hudCenter,
+            chrome: keyChrome,
             managedBanner: managedBanner,
             cornersDisabled: isManagedDesk
         )
@@ -113,7 +139,7 @@ final class PlacementWheelController {
         let managed = isManagedDesk
         let workArea = model.workArea
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let snap = Self.capturePreviewSnapshot(
+            let pack = Self.captureTargets(
                 windowID: windowID,
                 preferredPID: pid,
                 workArea: workArea,
@@ -121,20 +147,48 @@ final class PlacementWheelController {
             )
             DispatchQueue.main.async {
                 guard let self, self.session != nil else { return }
-                self.previewSnapshot = snap
+                self.targetCandidates = pack.candidates
+                self.previewSnapshot = pack.snap
                 self.isManagedDesk = managed
+                if let owner = pack.snap?.ownerName {
+                    self.model?.lastMessage = owner
+                }
                 self.publishIfNeeded(force: true)
             }
         }
     }
 
+    private func cycleApp(forward: Bool) {
+        guard session != nil, let model else { return }
+        let ids = targetCandidates.map(\.id)
+        guard let nextID = PlacementTargetCycling.nextID(
+            current: model.placementTargetWindowID,
+            among: ids,
+            forward: forward
+        ),
+            let cand = targetCandidates.first(where: { $0.id == nextID })
+        else { return }
+        model.placementTargetWindowID = cand.id
+        model.placementTargetPID = cand.pid
+        model.placementTargetAvailable = true
+        let workArea = previewSnapshot?.workArea ?? model.workArea
+        let gap = previewSnapshot?.gap ?? model.gap
+        previewSnapshot = PreviewSnapshot(
+            current: cand.frame,
+            ownerName: cand.ownerName,
+            siblingCount: max(0, targetCandidates.count - 1),
+            workArea: workArea,
+            gap: gap
+        )
+        model.lastMessage = cand.ownerName
+        publishIfNeeded(force: true)
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+
+    /// Display-only — selection comes from ChordFSM `.updateHUD` → `selectSlot`.
     private func moved(to point: NSPoint) {
-        guard var wheel = session else { return }
-        let dx = Double(point.x - hudCenter.x)
-        let dy = Double(hudCenter.y - point.y)
-        wheel.updatePointer(dx: dx, dy: dy)
-        session = wheel
-        publishIfNeeded(force: false)
+        _ = point
+        guard session != nil else { return }
     }
 
     private func cycle() {
@@ -152,6 +206,7 @@ final class PlacementWheelController {
         lastPublishedTarget = target
         PlacementWheelHUDController.shared.update(
             session: wheel,
+            chrome: keyChrome,
             managedBanner: managedBanner,
             cornersDisabled: isManagedDesk
         )
@@ -194,6 +249,7 @@ final class PlacementWheelController {
         isManagedDesk = false
         lastPublishedTarget = nil
         previewSnapshot = nil
+        targetCandidates = []
 
         guard shouldApply, let model, let wheel else {
             cancelled = true
@@ -213,7 +269,10 @@ final class PlacementWheelController {
             return
         }
         pendingApplyTarget = nil
-        model.capturePlacementTarget()
+        // Keep Tab-selected target — only refresh if we never captured one.
+        if model.placementTargetWindowID == nil {
+            model.capturePlacementTarget()
+        }
         model.applyPlacementCompass(target)
     }
 
@@ -243,38 +302,46 @@ final class PlacementWheelController {
         return NSPoint(x: frame.midX, y: frame.midY)
     }
 
-    /// One-shot CGWindowList / display snapshot — safe off the main thread.
-    nonisolated private static func capturePreviewSnapshot(
+    /// One-shot CGWindowList pack — safe off the main thread (no AX).
+    nonisolated private static func captureTargets(
         windowID: UInt32?,
         preferredPID: Int32?,
         workArea: LayoutRect,
         gap: Double
-    ) -> PreviewSnapshot? {
+    ) -> (candidates: [TargetCandidate], snap: PreviewSnapshot?) {
         let windows = WindowDiscovery.discover().windows.filter {
             $0.eligibility == .eligible && ($0.onCurrentSpace == true || $0.onCurrentSpace == nil)
         }
-        // Pure pick — avoid @MainActor RectangleSnapService from the bg queue.
-        let target: WindowInfo?
-        if let windowID, let match = windows.first(where: { $0.id == windowID }) {
+        let candidates: [TargetCandidate] = windows.map { win in
+            TargetCandidate(
+                id: win.id,
+                pid: win.pid,
+                ownerName: win.ownerName,
+                frame: LayoutRect(
+                    x: win.frame.x, y: win.frame.y,
+                    width: win.frame.width, height: win.frame.height
+                )
+            )
+        }
+        guard workArea.width > 0, workArea.height > 0 else {
+            return (candidates, nil)
+        }
+        let target: TargetCandidate?
+        if let windowID, let match = candidates.first(where: { $0.id == windowID }) {
             target = match
-        } else if let preferredPID, let match = windows.first(where: { $0.pid == preferredPID }) {
+        } else if let preferredPID, let match = candidates.first(where: { $0.pid == preferredPID }) {
             target = match
         } else {
-            target = windows.first
+            target = candidates.first
         }
-        guard let target else { return nil }
-        guard workArea.width > 0, workArea.height > 0 else { return nil }
-        let current = LayoutRect(
-            x: target.frame.x, y: target.frame.y,
-            width: target.frame.width, height: target.frame.height
-        )
-        let siblings = windows.filter { $0.id != target.id }
-        return PreviewSnapshot(
-            current: current,
+        guard let target else { return (candidates, nil) }
+        let snap = PreviewSnapshot(
+            current: target.frame,
             ownerName: target.ownerName,
-            siblingCount: siblings.count,
+            siblingCount: max(0, candidates.count - 1),
             workArea: workArea,
             gap: gap
         )
+        return (candidates, snap)
     }
 }

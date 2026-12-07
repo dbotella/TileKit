@@ -36,4 +36,22 @@ struct WheelKeyChromeTests {
         #expect(en[0].contains("Main"))
         #expect(en[0].contains("Suggest"))
     }
+
+    @Test("placement chrome labels cardinals, hub, and U/I/J/K corners")
+    func placementSlotLabels() {
+        let chrome = WheelKeyChrome.azerty
+        #expect(chrome.placementKey(for: .top) == "Z")
+        #expect(chrome.placementKey(for: .left) == "Q")
+        #expect(chrome.placementKey(for: .center) == "␣")
+        #expect(chrome.placementKey(for: .topLeft) == "U")
+        #expect(chrome.placementKey(for: .topRight) == "I")
+        #expect(chrome.placementKey(for: .bottomLeft) == "J")
+        #expect(chrome.placementKey(for: .bottomRight) == "K")
+
+        let lines = chrome.placementLegendLines(language: .french)
+        #expect(lines.count == 2)
+        #expect(lines[0].contains("Q"))
+        #expect(lines[0].contains("taille") || lines[0].contains("quart"))
+        #expect(lines[1].contains("Tab"))
+    }
 }

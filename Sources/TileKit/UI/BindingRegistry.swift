@@ -90,6 +90,8 @@ public struct CarbonRegistrationOutcome: Sendable, Equatable {
     public var succeeded: Bool { status == noErr }
 
     /// `eventHotKeyExistsErr` when another client already owns the combo.
+    /// Provisional until scenario B confirms macOS actually returns -9878 for
+    /// Rectangle conflicts (both registrations may succeed and both fire).
     public var isHotKeyExists: Bool { status == carbonHotKeyExistsStatus }
 }
 

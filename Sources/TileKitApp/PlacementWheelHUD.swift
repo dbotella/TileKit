@@ -14,11 +14,13 @@ final class PlacementWheelHUDController {
     func show(
         session: PlacementWheelSession,
         at center: NSPoint,
+        chrome: WheelKeyChrome = WheelKeyboardLayout.currentChrome(),
         managedBanner: String? = nil,
         cornersDisabled: Bool = false
     ) {
         let root = PlacementWheelHUDView(
             session: session,
+            chrome: chrome,
             theme: WheelThemeStore.resolved(),
             managedBanner: managedBanner,
             cornersDisabled: cornersDisabled
@@ -53,11 +55,13 @@ final class PlacementWheelHUDController {
 
     func update(
         session: PlacementWheelSession,
+        chrome: WheelKeyChrome = WheelKeyboardLayout.currentChrome(),
         managedBanner: String? = nil,
         cornersDisabled: Bool = false
     ) {
         hosting?.rootView = PlacementWheelHUDView(
             session: session,
+            chrome: chrome,
             theme: WheelThemeStore.resolved(),
             managedBanner: managedBanner,
             cornersDisabled: cornersDisabled
@@ -71,6 +75,7 @@ final class PlacementWheelHUDController {
 
 struct PlacementWheelHUDView: View {
     var session: PlacementWheelSession
+    var chrome: WheelKeyChrome = WheelKeyboardLayout.currentChrome()
     var theme: WheelTheme = WheelThemeStore.resolved()
     var managedBanner: String? = nil
     var cornersDisabled: Bool = false
@@ -166,19 +171,29 @@ struct PlacementWheelHUDView: View {
 
             if !compact {
                 sizePills
-                Text(L10n.t(.placementWheelLegend))
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(theme.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(capsuleBackplate)
+                legend
             }
         }
         .frame(width: compact ? 260 : 400, height: compact ? 260 : 500)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L10n.t(.placementWheelBanner))
-        .accessibilityValue(session.target.shortLabel)
+        .accessibilityValue(
+            session.target.shortLabel + ". " + chrome.placementLegendLines.joined(separator: ". ")
+        )
+    }
+
+    private var legend: some View {
+        VStack(spacing: 2) {
+            ForEach(Array(chrome.placementLegendLines.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(theme.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(capsuleBackplate)
     }
 
     @ViewBuilder
@@ -256,6 +271,9 @@ struct PlacementWheelHUDView: View {
     private var hub: some View {
         let selected = session.selected == .center
         return VStack(spacing: 4) {
+            if !compact {
+                keyCap(chrome.placementKey(for: .center), compact: true)
+            }
             PlacementGeometryGlyph(
                 cells: session.target.relativeCells,
                 fill: theme.selection,
@@ -290,14 +308,17 @@ struct PlacementWheelHUDView: View {
         let target = selected
             ? session.target
             : PlacementCompassTarget(slot: slot, sizeIndex: 0)
-        return PlacementGeometryGlyph(
-            cells: target.relativeCells,
-            fill: selected ? theme.selection : theme.text.opacity(0.85),
-            desk: theme.stroke.opacity(0.4)
-        )
-        .frame(width: 36, height: 26)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 7)
+        return VStack(spacing: 3) {
+            keyCap(chrome.placementKey(for: slot), compact: slot.isCorner)
+            PlacementGeometryGlyph(
+                cells: target.relativeCells,
+                fill: selected ? theme.selection : theme.text.opacity(0.85),
+                desk: theme.stroke.opacity(0.4)
+            )
+            .frame(width: slot.isCorner ? 28 : 36, height: slot.isCorner ? 20 : 26)
+        }
+        .padding(.horizontal, slot.isCorner ? 6 : 8)
+        .padding(.vertical, slot.isCorner ? 5 : 7)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(selected ? theme.chipSelectedFill : theme.chipIdleFill)
@@ -312,7 +333,25 @@ struct PlacementWheelHUDView: View {
         .scaleEffect(selected ? 1.12 : 1)
         .animation(.easeOut(duration: 0.12), value: session.selected)
         .animation(.easeOut(duration: 0.12), value: session.sizeIndex)
-        .accessibilityLabel(target.shortLabel)
+        .accessibilityLabel(target.shortLabel + ", " + chrome.placementKey(for: slot))
+    }
+
+    private func keyCap(_ label: String, compact: Bool) -> some View {
+        Text(label)
+            .font(.system(size: compact ? 9 : 11, weight: .bold, design: .rounded))
+            .foregroundStyle(Color.primary)
+            .frame(minWidth: compact ? 16 : 22, minHeight: compact ? 14 : 18)
+            .padding(.horizontal, compact ? 3 : 5)
+            .padding(.vertical, 2)
+            .background(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(theme.keyCapFill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .strokeBorder(theme.keyCapStroke, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.15), radius: 1, y: 1)
     }
 
     private func drawPetals(context: GraphicsContext, center: CGPoint) {

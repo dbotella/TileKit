@@ -32,6 +32,21 @@ public struct WheelKeyChrome: Equatable, Sendable {
         }
     }
 
+    /// Placement compass keycaps — cardinals follow chrome; corners stay U/I/J/K.
+    public func placementKey(for slot: PlacementWheelSlot) -> String {
+        switch slot {
+        case .top: return up
+        case .left: return left
+        case .bottom: return down
+        case .right: return right
+        case .center: return center
+        case .topLeft: return "U"
+        case .topRight: return "I"
+        case .bottomLeft: return "J"
+        case .bottomRight: return "K"
+        }
+    }
+
     /// Two short lines for the HUD — org keys first, then refine / apply / cancel.
     public var legendLines: [String] {
         legendLines(language: AppLanguageStore.resolved())
@@ -45,6 +60,21 @@ public struct WheelKeyChrome: Equatable, Sendable {
                 up, left, right, down
             ),
             L10n.t(.wheelLegendRefine, language: language),
+        ]
+    }
+
+    public var placementLegendLines: [String] {
+        placementLegendLines(language: AppLanguageStore.resolved())
+    }
+
+    public func placementLegendLines(language: TileKitLanguage) -> [String] {
+        [
+            String(
+                format: L10n.t(.placementWheelLegendKeys, language: language),
+                locale: Locale(identifier: language.bcp47),
+                up, left, right, down
+            ),
+            L10n.t(.placementWheelLegendRefine, language: language),
         ]
     }
 

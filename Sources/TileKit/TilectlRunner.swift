@@ -586,6 +586,9 @@ public enum TilectlRunner {
         lines.append("  macOS: \(report.macOSVersion)")
         lines.append("  accessibility: \(report.accessibility.trusted ? "trusted" : "NOT trusted")")
         lines.append("    \(report.accessibility.detail)")
+        lines.append(
+            "  secureKeyboardEntry: \(report.secureKeyboardEntry ? "ON (tap muted; Carbon snaps may still fire)" : "off")"
+        )
         lines.append("  skyLight: \(report.skyLight.available ? "available" : "unavailable")")
         if !report.skyLight.missingSymbols.isEmpty {
             lines.append("    missing: \(report.skyLight.missingSymbols.joined(separator: ", "))")

@@ -33,6 +33,8 @@ public enum RectangleSnap {
         case 34: return .topRight // I
         case 38: return .bottomLeft // J
         case 40: return .bottomRight // K
+        // TileKit thirds: E / F / G (not Rectangle’s D = first third, E = first two thirds).
+        // ⌃⌥T stays the panel chord — no “last two thirds” on T. Documented in onboarding.
         case 14: return .firstThird  // E
         case 3: return .centerThird  // F
         case 5: return .lastThird    // G

@@ -413,6 +413,27 @@ struct WheelSettingsView: View {
                     labeledFact(L10n.t(.wheelFactFlick), "⌃⌥ + \(WheelKeyboardLayout.currentChrome().homeRow)")
                     labeledFact(L10n.t(.wheelFactCorner), L10n.t(.wheelFactCornerValue))
 
+                    Toggle(
+                        L10n.t(.wheelAimWithMouseToggle),
+                        isOn: Binding(
+                            get: { model.wheelAimWithMouseEnabled },
+                            set: { model.setWheelAimWithMouseEnabled($0) }
+                        )
+                    )
+                    Text(L10n.t(.wheelAimWithMouseDetail))
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                    Toggle(
+                        L10n.t(.wheelExpertFlickToggle),
+                        isOn: Binding(
+                            get: { model.wheelExpertFlickEnabled },
+                            set: { model.setWheelExpertFlickEnabled($0) }
+                        )
+                    )
+                    Text(L10n.t(.wheelExpertFlickDetail))
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+
                     Divider().padding(.vertical, 4)
 
                     Toggle(

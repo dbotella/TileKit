@@ -18,7 +18,8 @@ struct LayoutWheelSessionTests {
         var session = LayoutWheelSession(suggestions: suggestions, ratio: 0.6)
         #expect(session.selectedSector == .center)
         #expect(session.organization == .advisor)
-        #expect(session.selectedIntent.displayLabel == "à gauche, ⅔")
+        #expect(session.selectedIntent.displayLabel(language: .french) == "à gauche, ⅔")
+        #expect(session.selectedIntent.displayLabel(language: .english) == "left, ⅔")
         #expect(session.selectedIntent.structure == .main)
     }
 

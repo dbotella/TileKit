@@ -42,10 +42,11 @@ struct LayoutIntentTests {
 
     @Test("readable labels describe structure and proportion")
     func displayLabels() {
-        #expect(LayoutIntent.main(edge: .left, ratio: 2.0 / 3.0).displayLabel == "à gauche, ⅔")
-        #expect(LayoutIntent.equal(axis: .horizontal).displayLabel == "colonnes égales")
-        #expect(LayoutIntent.bsp().displayLabel == "BSP")
-        #expect(LayoutIntent.focus(.monocle).displayLabel == "monocle")
+        #expect(LayoutIntent.main(edge: .left, ratio: 2.0 / 3.0).displayLabel(language: .french) == "à gauche, ⅔")
+        #expect(LayoutIntent.equal(axis: .horizontal).displayLabel(language: .french) == "colonnes égales")
+        #expect(LayoutIntent.bsp().displayLabel(language: .french) == "BSP")
+        #expect(LayoutIntent.focus(.monocle).displayLabel(language: .french) == "monocle")
+        #expect(LayoutIntent.main(edge: .left, ratio: 2.0 / 3.0).displayLabel(language: .english) == "left, ⅔")
     }
 
     @Test("ratio cycle walks the main-edge steps")

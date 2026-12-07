@@ -15,11 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Both labels are Apple Silicon hosted images (arm64). There is no
-          # Intel coverage here — use macos-15-intel (if available) later, or a
-          # private self-hosted runner. Never pin self-hosted on the public repo.
-          - name: macos-14-arm64
-            runs-on: macos-14
+          # GitHub-hosted Apple Silicon only. macos-14 currently rejects
+          # macos-14-arm64-us-default on this account; macos-15 is the stable image.
+          # No self-hosted runners on the public repo (fork PR risk).
           - name: macos-15-arm64
             runs-on: macos-15
     steps:

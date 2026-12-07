@@ -303,6 +303,7 @@ final class AppModel {
     func reloadUsagePresentation() {
         showPlacementInMenu = PlacementBindingStore.showInMenu()
         placementBindingsEpoch &+= 1
+        syncChordContextFromSettings()
         updateMenuBarIcon()
     }
 
@@ -323,6 +324,7 @@ final class AppModel {
             LayoutWheelController.shared.endWithoutApply()
             PlacementWheelController.shared.endWithoutApply()
         }
+        syncChordContextFromSettings()
         refreshHotkeyStatusChip()
         refresh(force: true)
     }
@@ -353,6 +355,7 @@ final class AppModel {
         } else {
             LayoutWheelController.shared.endWithoutApply()
         }
+        syncChordContextFromSettings()
         refreshHotkeyStatusChip()
         lastMessage = enabled
             ? L10n.t(.wheelHoldToggle)
@@ -369,6 +372,7 @@ final class AppModel {
         } else {
             PlacementWheelController.shared.endWithoutApply()
         }
+        syncChordContextFromSettings()
         refreshHotkeyStatusChip()
         lastMessage = enabled
             ? L10n.t(.placementWheelHoldToggle)
@@ -383,9 +387,17 @@ final class AppModel {
     func setWheelSideDistinctionEnabled(_ enabled: Bool) {
         WheelSideDistinctionSettings.setEnabled(enabled)
         placementBindingsEpoch &+= 1
+        syncChordContextFromSettings()
         lastMessage = enabled
             ? L10n.t(.wheelSideDistinctionToggle)
             : "\(L10n.t(.wheelSideDistinctionToggle)) · off"
+    }
+
+    /// Push live Settings into the tap-thread ChordFSM context (ADR 028).
+    func syncChordContextFromSettings() {
+        ModifierHoldMonitor.shared.reloadContextFromSettings(
+            accessibilityTrusted: accessibilityTrusted
+        )
     }
 
     func refreshHotkeyStatusChip() {
@@ -855,6 +867,7 @@ final class AppModel {
     func setPlacementEnabled(_ action: PlacementAction, _ enabled: Bool) {
         PlacementBindingStore.setEnabled(action, enabled)
         placementBindingsEpoch &+= 1
+        syncChordContextFromSettings()
         lastMessage = enabled
             ? "\(PlacementApplyService.displayLabel(for: action)) · raccourci ON"
             : "\(PlacementApplyService.displayLabel(for: action)) · raccourci OFF"
@@ -1037,6 +1050,7 @@ final class AppModel {
         // Prefer live process trust; fall back to daemon-reported trust after refresh.
         let daemonTrusted = status.accessibilityTrusted
         accessibilityTrusted = report.trusted || daemonTrusted
+        ModifierHoldMonitor.shared.setAccessibilityTrusted(accessibilityTrusted)
         if accessibilityTrusted {
             if lastError.localizedCaseInsensitiveContains("accessibility") {
                 lastError = ""
@@ -1357,9 +1371,14 @@ final class AppModel {
     func rememberFrontmostForMain(_ app: NSRunningApplication?) {
         guard let app, app.bundleIdentifier != Bundle.main.bundleIdentifier else {
             rememberedFrontmostPID = nil
+            ModifierHoldMonitor.shared.setFrontmost(windowID: nil, pid: nil)
             return
         }
         rememberedFrontmostPID = app.processIdentifier
+        ModifierHoldMonitor.shared.setFrontmost(
+            windowID: placementTargetWindowID,
+            pid: app.processIdentifier
+        )
     }
 
     func clearRememberedFrontmost() {

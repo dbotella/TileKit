@@ -41,6 +41,7 @@ final class InputInterceptionController {
     }
 
     private func applySuspendedState(_ suspended: Bool, announce: Bool) {
+        ModifierHoldMonitor.shared.postSystemEvent(.suspendToggled(suspended))
         if suspended {
             LayoutWheelController.shared.stopMonitor()
             GreenButtonInterceptor.shared.stop()
@@ -50,7 +51,7 @@ final class InputInterceptionController {
                 model?.hotkeyStatus = "suspendu"
             }
         } else {
-            resumeIfAllowed()
+            resumeIfAllowed() // includes Carbon ⌃⌥T backup via HotkeyMonitor
             if announce {
                 model?.lastMessage = "Interception clavier rétablie"
                 model?.refreshHotkeyStatusChip()
@@ -68,7 +69,7 @@ final class InputInterceptionController {
                 queue: .main
             ) { [weak self] _ in
                 Task { @MainActor in
-                    // Drop taps cleanly before sleep; wake will rebuild.
+                    ModifierHoldMonitor.shared.postSystemEvent(.sleep)
                     LayoutWheelController.shared.stopMonitor()
                     GreenButtonInterceptor.shared.stop()
                     self?.model?.lastMessage = "Veille — taps suspendus temporairement"
@@ -82,6 +83,7 @@ final class InputInterceptionController {
                 queue: .main
             ) { [weak self] _ in
                 Task { @MainActor in
+                    ModifierHoldMonitor.shared.postSystemEvent(.wake)
                     self?.resumeIfAllowed()
                     self?.model?.lastMessage = "Réveil — taps rétablis"
                 }

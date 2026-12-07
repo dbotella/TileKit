@@ -81,8 +81,14 @@ final class LayoutWheelController {
         ModifierHoldMonitor.shared.onSketchCut = { [weak self] in
             self?.cutSketch()
         }
-        ModifierHoldMonitor.shared.onRectangleSnap = { [weak self] action in
-            self?.applyRectangleSnap(action)
+        ModifierHoldMonitor.shared.onRectangleSnap = { [weak self] action, sizeIndex in
+            self?.applyRectangleSnap(action, sizeIndex: sizeIndex)
+        }
+        ModifierHoldMonitor.shared.onShowZonePreview = { [weak self] action, sizeIndex in
+            self?.showOneShotPreview(action, sizeIndex: sizeIndex)
+        }
+        ModifierHoldMonitor.shared.onHideZonePreview = { [weak self] in
+            self?.hideOneShotPreview()
         }
         ModifierHoldMonitor.shared.onMainPin = { [weak self] in
             self?.model?.pinFrontmostAsMain()
@@ -141,10 +147,8 @@ final class LayoutWheelController {
             return
         }
         if session != nil { return }
-        guard model.accessibilityTrusted || AccessibilityTrust.report(prompt: false).trusted else {
-            model.checkAccessibility(prompt: true)
-            return
-        }
+        // ADR 028: never prompt AX or refreshSync during chord begin.
+        guard model.accessibilityTrusted else { return }
         cancelled = false
         cornerDragSession = cornerDrag
         mouseLatchPoint = nil
@@ -157,7 +161,6 @@ final class LayoutWheelController {
         peekSnapshot = [:]
         modeBanner = nil
         recordGesture(cornerDrag ? "wheel.cornerDrag" : "wheel.begin")
-        model.refreshSync(force: true)
         let intents = model.suggestedIntents.map(\.intent)
         let mains = model.eligibleOwnerNames
         let wheel = LayoutWheelSession(
@@ -210,7 +213,58 @@ final class LayoutWheelController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
     }
 
-    private func applyRectangleSnap(_ action: RectangleSnapAction) {
+    private func showOneShotPreview(_ action: RectangleSnapAction, sizeIndex: Int) {
+        guard let model else { return }
+        let managed = model.isPlacementDeskManaged
+        let gap = model.gap
+        // Geometry on a background queue — HUD/overlay join on main (ADR 028).
+        DispatchQueue.global(qos: .userInitiated).async {
+            let displays = DisplayDiscovery.discover()
+            let work = PreviewService.workAreaCG(from: displays)
+            guard work.width > 0 else { return }
+            let ratio = ChordFSM.sizeRatio(for: sizeIndex)
+            let frame = ChordFSM.cyclesSize(action)
+                ? RectangleSnap.frame(for: action, ratio: ratio, in: work)
+                : RectangleSnap.frame(for: action, in: work)
+            let target = PlacementCompassTarget(
+                slot: Self.slot(for: action),
+                sizeIndex: ChordFSM.cyclesSize(action) ? sizeIndex : 0
+            )
+            let scene = PlacementCompassPreview.liveScene(
+                target: target,
+                current: frame,
+                workArea: work,
+                ownerName: "",
+                siblingCount: 0,
+                managed: managed,
+                gap: gap
+            )
+            let primaryMaxY = NSScreen.screens.map(\.frame.maxY).max() ?? 0
+            DispatchQueue.main.async {
+                PlacementPreviewOverlayController.shared.show(scene: scene, primaryMaxY: primaryMaxY)
+            }
+        }
+    }
+
+    private func hideOneShotPreview() {
+        PlacementPreviewOverlayController.shared.hide()
+    }
+
+    private static func slot(for action: RectangleSnapAction) -> PlacementWheelSlot {
+        switch action {
+        case .leftHalf, .firstThird: return .left
+        case .rightHalf, .lastThird: return .right
+        case .topHalf: return .top
+        case .bottomHalf: return .bottom
+        case .topLeft: return .topLeft
+        case .topRight: return .topRight
+        case .bottomLeft: return .bottomLeft
+        case .bottomRight: return .bottomRight
+        case .maximize, .center, .centerThird: return .center
+        }
+    }
+
+    private func applyRectangleSnap(_ action: RectangleSnapAction, sizeIndex: Int = 0) {
         guard let model else { return }
         let placement = PlacementAction.from(snap: action)
         guard model.isPlacementEnabled(placement) else { return }
@@ -218,8 +272,16 @@ final class LayoutWheelController {
             model.lastMessage = "Opération déjà en cours — snap ignoré"
             return
         }
-        guard model.accessibilityTrusted || AccessibilityTrust.report(prompt: false).trusted else {
-            model.checkAccessibility(prompt: true)
+        guard model.accessibilityTrusted else {
+            // Cached trust only — never prompt from the chord path (ADR 028).
+            return
+        }
+        // Cardinals with size index → compass apply (½/⅔/⅓) without AX until now.
+        if ChordFSM.cyclesSize(action) {
+            let target = PlacementCompassTarget(slot: Self.slot(for: action), sizeIndex: sizeIndex)
+            model.capturePlacementTarget()
+            model.applyPlacementCompass(target)
+            recordGesture("snap.\(action.rawValue).\(sizeIndex)")
             return
         }
         do {
@@ -321,12 +383,14 @@ final class LayoutWheelController {
     private func applyExpert(_ sector: LayoutWheelSector) {
         guard let model else { return }
         if SelectorPanelController.shared.isVisible { return }
-        guard model.accessibilityTrusted || AccessibilityTrust.report(prompt: false).trusted else {
-            model.checkAccessibility(prompt: true)
+        // Holding session already open → select + end (single apply).
+        if session != nil {
+            selectSector(sector)
+            end(apply: true)
             return
         }
+        guard model.accessibilityTrusted else { return }
         cancelled = false
-        model.refreshSync(force: true)
         var wheel = LayoutWheelSession(
             suggestions: model.suggestedIntents.map(\.intent),
             ratio: model.ratio,

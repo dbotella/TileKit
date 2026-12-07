@@ -51,6 +51,9 @@ final class PlacementWheelController {
         ModifierHoldMonitor.shared.onPlacementEscape = { [weak self] in
             self?.end(apply: false)
         }
+        ModifierHoldMonitor.shared.onPlacementSelectSlot = { [weak self] slot in
+            self?.selectSlot(slot)
+        }
     }
 
     func selectSlot(_ slot: PlacementWheelSlot) {
@@ -76,16 +79,16 @@ final class PlacementWheelController {
             hideUI()
             session = nil
         }
-        guard model.accessibilityTrusted else {
-            model.checkAccessibility(prompt: true)
-            return
-        }
+        // ADR 028: cached trust only — never prompt / block during a chord.
+        guard model.accessibilityTrusted else { return }
         cancelled = false
         pendingApplyTarget = nil
         isManagedDesk = model.isPlacementDeskManaged
         managedBanner = isManagedDesk ? L10n.t(.placementManagedBanner) : nil
-        // Snapshot IDs + frames once (CGWindowList). Apply still waits for chord-up.
-        model.capturePlacementTarget()
+        // Prefer IDs already tracked via NSWorkspace (0.22); light CG snapshot for preview only.
+        if model.placementTargetWindowID == nil {
+            model.capturePlacementTarget()
+        }
         previewSnapshot = Self.capturePreviewSnapshot(model: model)
         let wheel = PlacementWheelSession()
         let pointer = NSEvent.mouseLocation

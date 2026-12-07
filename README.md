@@ -10,6 +10,14 @@ This is a **personal project**. I built it because I needed tiling on my Mac wit
 
 If it is useful to you, great. If it isn’t, that’s fine too.
 
+> Playfully doing something difficult, whether useful or not, that is hacking.
+>
+> — [Richard M. Stallman](https://blogs.gnome.org/raywang/2008/12/29/20-great-quotes-from-richard-m-stallman/)
+
+> Most good programmers do programming not because they expect to get paid or get adulation by the public, but because it is fun to program.
+>
+> — [Linus Torvalds](https://www.goodreads.com/author/quotes/92867.Linus_Torvalds)
+
 Native Swift 6: a layout engine, a CLI (`tilectl`), a small daemon (`tilekitd`), and a menu bar app (selector, hold-to-choose wheels, Settings). SIP stays on. Tiling is **per-Space and opt-in**.
 
 <p align="center">
@@ -25,7 +33,7 @@ I wanted yabai-style layouts without a SIP-off workflow, and Rectangle-style sna
 - **Dynamic tiling** via `tilekitd` when that Space is opted in
 - **⌃⌥ hold wheel** for layouts; a second wheel for **placement** (halves, thirds, quarters, …)
 - **Settings** with a sidebar: shortcuts, wheel, placement, desks, permissions, diagnostics
-- **Français / English**, keyboard dispositions (Auto / AZERTY / QWERTY / QWERTZ)
+- **French / English** UI strings, keyboard dispositions (Auto / AZERTY / QWERTY / QWERTZ)
 - No network, no telemetry in the engine itself
 
 <p align="center">
@@ -34,12 +42,12 @@ I wanted yabai-style layouts without a SIP-off workflow, and Rectangle-style sna
   <img src="docs/media/placement.png" alt="TileKit Settings — Placement" width="360" />
 </p>
 <p align="center">
-  <img src="docs/media/roue-et-gestes.png" alt="TileKit Settings — Wheel" width="360" />
+  <img src="docs/media/wheel.png" alt="TileKit Settings — Wheel" width="360" />
   &nbsp;
-  <img src="docs/media/raccourcis.png" alt="TileKit Settings — Shortcuts" width="360" />
+  <img src="docs/media/shortcuts.png" alt="TileKit Settings — Shortcuts" width="360" />
 </p>
 <p align="center">
-  <img src="docs/media/apparence.png" alt="TileKit Settings — Appearance" width="360" />
+  <img src="docs/media/appearance.png" alt="TileKit Settings — Appearance" width="360" />
 </p>
 
 ## Requirements
@@ -130,3 +138,5 @@ No product team, no roadmap you should depend on. Issues and discussions are wel
 ## License
 
 [MIT](LICENSE) — © 2026 Didier Botella \<didierbotella@duck.com\>.
+
+I chose MIT so anyone can take the code, reuse it, fork it, or build on it — no drama. If something here helps you, take it.

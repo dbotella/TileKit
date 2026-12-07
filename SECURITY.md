@@ -4,9 +4,9 @@
 
 | Version | Supported |
 |---------|-----------|
-| 0.20.x  | Yes |
-| 0.19.x  | Best-effort |
-| < 0.19  | No (pre-public history) |
+| 0.27.x  | Yes |
+| 0.20.x–0.26.x | Best-effort |
+| < 0.20  | No (pre-public history) |
 
 ## What TileKit is allowed to do
 

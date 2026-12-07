@@ -36,6 +36,8 @@ public struct MainWindowPin: Codable, Equatable, Sendable {
         case pin
         case app
         case frontmost
+        /// No pin / mainApp / usable frontmost — first eligible in discovery order (front→back).
+        case zorder
     }
 
     public struct Resolved: Equatable, Sendable {
@@ -90,10 +92,14 @@ public struct MainWindowPin: Codable, Equatable, Sendable {
             }
         }
 
-        if let pid = frontmostPID, let match = eligible.first(where: { $0.pid == pid }) {
+        if let pid = frontmostPID,
+           !FrontmostPIDCapture.isTileKitPID(pid),
+           let match = eligible.first(where: { $0.pid == pid })
+        {
             return Resolved(window: match, source: .frontmost, spaceID: spaceID)
         }
-        return Resolved(window: eligible.sorted { $0.id < $1.id }.first, source: .frontmost, spaceID: spaceID)
+        // Discovery order is front→back; first eligible is the topmost on-screen window.
+        return Resolved(window: eligible.first, source: .zorder, spaceID: spaceID)
     }
 
     private static func pickPreferred(
@@ -102,7 +108,10 @@ public struct MainWindowPin: Codable, Equatable, Sendable {
         titleHint: String?
     ) -> WindowInfo? {
         guard !pool.isEmpty else { return nil }
-        if let pid = frontmostPID, let match = pool.first(where: { $0.pid == pid }) {
+        if let pid = frontmostPID,
+           !FrontmostPIDCapture.isTileKitPID(pid),
+           let match = pool.first(where: { $0.pid == pid })
+        {
             return match
         }
         if let hint = titleHint?.trimmingCharacters(in: .whitespacesAndNewlines), !hint.isEmpty {
@@ -115,7 +124,7 @@ public struct MainWindowPin: Codable, Equatable, Sendable {
                 return partial
             }
         }
-        return pool.sorted { $0.id < $1.id }.first
+        return pool.first
     }
 
     private static func norm(_ value: String?) -> String? {

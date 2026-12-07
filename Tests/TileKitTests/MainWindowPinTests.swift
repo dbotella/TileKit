@@ -99,6 +99,31 @@ struct MainWindowPinTests {
         #expect(resolved.window?.id == 5)
     }
 
+    /// Ghostty oldest (smallest id) but bottom of z-order; TileKit frontmost → top window wins.
+    @Test("no usable frontmost → highest z-order window, source zorder (not oldest id)")
+    func zorderFallbackWhenFrontmostIsTileKit() {
+        let tileKitPID: Int32 = 9_001
+        // Discovery order = front→back (CGWindowList). Claude is top; Ghostty oldest id is last.
+        let windows = [
+            win(id: 400, pid: 40, app: "Claude", title: "chat"),
+            win(id: 300, pid: 30, app: "ChatGPT", title: "gpt"),
+            win(id: 200, pid: 20, app: "Grok", title: "build"),
+            win(id: 100, pid: 10, app: "Ghostty", title: "term"),
+        ]
+        let resolved = MainWindowPin.resolve(
+            pin: nil,
+            mainApp: nil,
+            windows: windows,
+            spaceID: 1,
+            frontmostPID: tileKitPID,
+            bundleIDForPID: { _ in nil }
+        )
+        #expect(resolved.source == .zorder)
+        #expect(resolved.window?.ownerName == "Claude")
+        #expect(resolved.window?.id == 400)
+        #expect(resolved.window?.ownerName != "Ghostty")
+    }
+
     @Test("legacy mainApp without pin yields app source")
     func appSource() {
         let windows = [

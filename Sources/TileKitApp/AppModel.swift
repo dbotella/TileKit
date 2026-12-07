@@ -202,6 +202,26 @@ final class AppModel {
         return LayoutIntent.from(kind: kind, config: advisorContext.config).displayLabel
     }
 
+    /// Menu suggestion line — names the resolved main window when the layout has a primary pane.
+    func menuLayoutLabel(for kind: LayoutKind) -> String {
+        let intent = suggestedIntents.first(where: { $0.kind == kind })?.intent
+            ?? LayoutIntent.from(kind: kind, config: advisorContext.config)
+        return MenuLayoutLabeling.label(
+            intent: intent,
+            mainOwnerName: mainWindowStatus.window?.ownerName,
+            fallbackRatio: ratio
+        )
+    }
+
+    /// Owner name captured for Place window (before the menu stole focus).
+    var placementTargetOwnerName: String? {
+        guard let id = placementTargetWindowID else { return nil }
+        if let match = eligibleWindows.first(where: { $0.id == id }) {
+            return match.ownerName
+        }
+        return WindowDiscovery.discover().windows.first(where: { $0.id == id })?.ownerName
+    }
+
     var focusedIntent: LayoutIntent? {
         guard let focusedKind else { return nil }
         return LayoutIntent.from(kind: focusedKind, config: advisorContext.config)
@@ -1313,6 +1333,46 @@ final class AppModel {
         lastError = ""
     }
 
+    /// Light owner list + preferred main for the paving wheel.
+    /// Prefer explicit `mainApp`, else the frontmost eligible owner at chord begin
+    /// (never alphabetical[0], which silently promoted Ghostty over Grok).
+    /// Safe on MainActor: the chord tap runs on its own CFRunLoop thread.
+    func wheelMainBootstrap() -> (mains: [String], preferred: String?) {
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        let windows = WindowDiscovery.discover().windows.filter {
+            $0.eligibility == .eligible && ($0.onCurrentSpace == true || $0.onCurrentSpace == nil)
+        }
+        let owners = Array(
+            Set(windows.map(\.ownerName).filter { !$0.isEmpty })
+        ).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        eligibleOwnerNames = owners
+
+        let frontPID = rememberedFrontmostPID
+            ?? NSWorkspace.shared.frontmostApplication.flatMap { app -> Int32? in
+                app.processIdentifier == selfPID ? nil : app.processIdentifier
+            }
+        let frontOwner = frontPID.flatMap { pid in
+            windows.first(where: { $0.pid == pid })?.ownerName
+        }
+
+        if let mainApp,
+           let matched = LayoutWheelSession.indexOfPreferred(mainApp, in: owners).map({ owners[$0] })
+        {
+            return (owners, matched)
+        }
+        if let mainApp, !mainApp.isEmpty {
+            // Keep the configured name even if the window list is empty/stale —
+            // ApplyService still resolves by owner string.
+            var mains = owners
+            if LayoutWheelSession.indexOfPreferred(mainApp, in: mains) == nil {
+                mains.insert(mainApp, at: 0)
+            }
+            eligibleOwnerNames = mains
+            return (mains, mainApp)
+        }
+        return (owners, frontOwner)
+    }
+
     /// ⌥↑/⌥↓ in the selector — cycle which app gets the large / central pane.
     /// `nil` = frontmost (tool default).
     func cycleMainApp(forward: Bool = true) {
@@ -1343,9 +1403,27 @@ final class AppModel {
         return "Principale : premier plan"
     }
 
-    /// Live pin / app / frontmost line for the Current card (0.18).
+    /// Live pin / app / followed line for the Current card — uses remembered PID, not TileKit focus.
     var mainWindowDetailLine: String {
-        MainWindowService.menuLine(MainWindowService.resolve(spaceID: primarySpaceID))
+        MainWindowService.menuLine(
+            MainWindowService.resolve(
+                spaceID: primarySpaceID,
+                frontmostPID: usableRememberedFrontmostPID
+            )
+        )
+    }
+
+    var mainWindowStatus: MainWindowStatus {
+        let managed: Bool = {
+            if case .managed = deskChrome { return true }
+            return false
+        }()
+        return MainWindowService.status(
+            spaceID: primarySpaceID,
+            frontmostPID: usableRememberedFrontmostPID,
+            isManaged: managed,
+            windows: eligibleWindows.isEmpty ? nil : eligibleWindows
+        )
     }
 
     /// ⌃⌥M — pin frontmost as main and place (daemon `windowOp`).
@@ -1356,7 +1434,10 @@ final class AppModel {
             lastMessage = "PRINCIPAL · \(report.message)"
             lastError = ""
             if let sid = primarySpaceID {
-                let resolved = MainWindowService.resolve(spaceID: sid)
+                let resolved = MainWindowService.resolve(
+                    spaceID: sid,
+                    frontmostPID: usableRememberedFrontmostPID
+                )
                 if let app = resolved.window?.ownerName {
                     mainApp = app
                 }
@@ -1368,10 +1449,69 @@ final class AppModel {
         }
     }
 
+    /// Menu « Changer » — pin a specific eligible window (by CGWindowID).
+    @MainActor
+    func pinWindowAsMain(id: UInt32) {
+        let target = WindowTarget(id: id)
+        let report = WindowOpsService.perform(.main(pinOnly: true), apply: true, target: target)
+        if report.ok {
+            lastMessage = "PRINCIPAL · \(report.message)"
+            lastError = ""
+            if let name = eligibleWindows.first(where: { $0.id == id })?.ownerName
+                ?? MainWindowService.resolve(spaceID: primarySpaceID, frontmostPID: usableRememberedFrontmostPID).window?.ownerName
+            {
+                mainApp = name
+            }
+            refresh(force: true)
+            return
+        }
+
+        // Unmanaged Space / daemon refused — persist pin + app locally for the next apply.
+        guard let sid = primarySpaceID,
+              let window = (eligibleWindows.first(where: { $0.id == id })
+                ?? WindowDiscovery.discover().windows.first(where: { $0.id == id }))
+        else {
+            lastError = report.message
+            lastMessage = ""
+            return
+        }
+        let pin = MainWindowPin.from(
+            window: window,
+            bundleId: ProcessBundleID.bundleID(for: window.pid)
+        )
+        spaceConfigs.update(spaceID: sid, mainApp: window.ownerName, mainPin: pin)
+        try? spaceConfigs.save()
+        mainApp = window.ownerName
+        lastMessage = "PRINCIPAL · \(window.ownerName) (épinglée)"
+        lastError = ""
+        refresh(force: true)
+    }
+
+    /// Menu « Désépingler » / clear preferred main for the current Space.
+    @MainActor
+    func clearMainPreference() {
+        mainApp = nil
+        if let sid = primarySpaceID {
+            spaceConfigs.update(spaceID: sid, clearMainApp: true, clearMainPin: true)
+            try? spaceConfigs.save()
+        }
+        let report = WindowOpsService.perform(.mainClear, apply: true)
+        if report.ok || report.message.contains("not managed") || report.message.contains("daemon not running") {
+            lastMessage = "Principal : frontmost"
+            lastError = ""
+        } else {
+            lastError = report.message
+        }
+        refresh(force: true)
+    }
+
+    /// Remember the last non-TileKit frontmost app. Activating TileKit (menu / selector)
+    /// must **not** clear the memory — that is exactly when we need it for main resolution.
     func rememberFrontmostForMain(_ app: NSRunningApplication?) {
-        guard let app, app.bundleIdentifier != Bundle.main.bundleIdentifier else {
-            rememberedFrontmostPID = nil
-            ModifierHoldMonitor.shared.setFrontmost(windowID: nil, pid: nil)
+        guard let app else { return }
+        if FrontmostPIDCapture.isTileKitBundleID(app.bundleIdentifier)
+            || app.bundleIdentifier == Bundle.main.bundleIdentifier
+        {
             return
         }
         rememberedFrontmostPID = app.processIdentifier
@@ -1383,6 +1523,14 @@ final class AppModel {
 
     func clearRememberedFrontmost() {
         rememberedFrontmostPID = nil
+    }
+
+    /// Frontmost PID for main resolution while the menu / selector owns focus.
+    var usableRememberedFrontmostPID: Int32? {
+        FrontmostPIDCapture.forReconcile(
+            session: rememberedFrontmostPID,
+            live: FrontmostPIDCapture.usable()
+        )
     }
 
     func prepareSelectorPresentation() {

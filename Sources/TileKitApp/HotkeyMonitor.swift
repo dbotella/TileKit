@@ -1,5 +1,6 @@
 import Carbon.HIToolbox
 import Foundation
+import TileKit
 
 enum HotkeyRegistration: Equatable, Sendable {
     case registered
@@ -31,6 +32,7 @@ final class HotkeyMonitor: @unchecked Sendable {
         defer { lock.unlock() }
         if hotKeyRef != nil {
             lastRegistration = .registered
+            BindingRegistry.shared.replace(.panelT)
             return .registered
         }
 
@@ -69,6 +71,7 @@ final class HotkeyMonitor: @unchecked Sendable {
         )
         guard handlerStatus == noErr else {
             lastRegistration = .failed(handlerStatus)
+            BindingRegistry.shared.replace(BindingSnapshot())
             return lastRegistration
         }
 
@@ -85,8 +88,11 @@ final class HotkeyMonitor: @unchecked Sendable {
         if registerStatus == noErr {
             hotKeyRef = ref
             lastRegistration = .registered
+            // Same transaction as RegisterEventHotKey — never leave a stale snapshot.
+            BindingRegistry.shared.replace(.panelT)
         } else {
             lastRegistration = .failed(registerStatus)
+            BindingRegistry.shared.replace(BindingSnapshot())
         }
         return lastRegistration
     }
@@ -102,5 +108,8 @@ final class HotkeyMonitor: @unchecked Sendable {
             RemoveEventHandler(handlerRef)
             self.handlerRef = nil
         }
+        // Pause / re-register / terminate: tap must not believe Carbon still owns ⌃⌥T.
+        BindingRegistry.shared.replace(BindingSnapshot())
+        lastRegistration = .failed(-1)
     }
 }

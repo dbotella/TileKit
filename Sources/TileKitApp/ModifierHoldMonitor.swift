@@ -57,6 +57,9 @@ final class ModifierHoldMonitor: @unchecked Sendable {
 
     private var delayTimer: CFRunLoopTimer?
     private var guardTimer: CFRunLoopTimer?
+    /// Pointer poll while armed/holding/expert — never put mouseMoved in the tap mask
+    /// (that caused tap timeouts → keystrokes delayed / “typing into the void”).
+    private var pointerPollTimer: CFRunLoopTimer?
 
     // Corner-drag (out of ADR 028 chord invariants — kept on tap thread lightly).
     private var mouseButtonDown = false
@@ -156,7 +159,7 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         let rl = CFRunLoopGetCurrent()
         tapRunLoop = rl
         installTap()
-        installGuardTimer()
+        // Guard / pointer timers are installed only while a gesture is active.
         CFRunLoopRun()
         teardownTapLocked()
         tapRunLoop = nil
@@ -164,6 +167,7 @@ final class ModifierHoldMonitor: @unchecked Sendable {
 
     private func installTap() {
         func bit(_ type: CGEventType) -> CGEventMask { 1 << type.rawValue }
+        // No mouseMoved — every pixel through the tap timed it out (0.28 regression).
         let mask: CGEventMask =
             bit(.flagsChanged)
             | bit(.keyDown)
@@ -174,7 +178,6 @@ final class ModifierHoldMonitor: @unchecked Sendable {
             | bit(.leftMouseDragged)
             | bit(.rightMouseDown)
             | bit(.otherMouseDown)
-            | bit(.mouseMoved)
 
         let callback: CGEventTapCallBack = { _, type, event, userInfo in
             guard let userInfo else { return Unmanaged.passUnretained(event) }
@@ -219,6 +222,7 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         }
         tap = nil
         runLoopSource = nil
+        cancelPointerPollTimer()
         fsm = ChordFSM()
         chordWasActive = false
         shiftWasDown = false
@@ -278,11 +282,6 @@ final class ModifierHoldMonitor: @unchecked Sendable {
                     LayoutWheelController.shared.noteCornerDragMoved(point)
                 }
             } else if fsm.phase == .holding || fsm.phase == .armed || fsm.phase == .expert {
-                notePointer(NSEvent.mouseLocation)
-            }
-            return false
-        case .mouseMoved:
-            if fsm.phase == .holding || fsm.phase == .armed || fsm.phase == .expert {
                 notePointer(NSEvent.mouseLocation)
             }
             return false
@@ -352,12 +351,31 @@ final class ModifierHoldMonitor: @unchecked Sendable {
             return false // Option typing
         }
 
+        let chord = flags.contains(.maskControl)
+            && flags.contains(.maskAlternate)
+            && !flags.contains(.maskCommand)
+
+        // Without ⌃⌥: never consume. If the FSM is stuck mid-gesture (missed ChordUp),
+        // recover via the same path as the guard-fou — then pass this key through.
+        if !chord {
+            if fsm.phase != .idle {
+                handle(event: .guardChordReleased)
+            }
+            return false
+        }
+
+        let shift = flags.contains(.maskShift)
+        let carbonExacts = BindingRegistry.shared.snapshot()
         let klass = ChordKeyClassifier.classify(
             keycode: keycode,
-            shift: flags.contains(.maskShift),
+            shift: shift,
             phase: fsm.phase,
             lockedKind: fsm.lockedKind,
-            snapEnabled: { [context] in context.snapEnabled($0) }
+            snapEnabled: { [context] in context.snapEnabled($0) },
+            carbonExacts: carbonExacts,
+            control: flags.contains(.maskControl),
+            option: flags.contains(.maskAlternate),
+            command: flags.contains(.maskCommand)
         )
         let result = handle(event: .keyDown(klass, keycode: keycode))
         return result.consume
@@ -436,16 +454,16 @@ final class ModifierHoldMonitor: @unchecked Sendable {
                     continue
                 }
                 if fsm.phase == .pendingApply {
-                    // Stash selection on controllers; AX waits for ChordUp → Apply.
+                    // Hide chrome only — keep controller sessions. AX runs on Apply (ChordUp).
                     hudKind = nil
+                    _ = kind
                     DispatchQueue.main.async { [weak self] in
-                        guard let self else { return }
-                        self.onHideZonePreview?()
-                        if kind == .placement {
-                            self.onPlacementHoldEnded?()
-                        } else {
-                            self.onConfirm?()
-                        }
+                        self?.onHideZonePreview?()
+                        LayoutWheelHUDController.shared.hide()
+                        LayoutWheelShieldController.shared.hide()
+                        LayoutPreviewOverlayController.shared.hide()
+                        PlacementWheelHUDController.shared.hide()
+                        PlacementPreviewOverlayController.shared.hide()
                     }
                 } else {
                     hudKind = nil
@@ -544,8 +562,15 @@ final class ModifierHoldMonitor: @unchecked Sendable {
     private func syncTimersAfterFeed() {
         if fsm.phase == .idle {
             cancelGuardTimer()
+            cancelPointerPollTimer()
         } else {
             installGuardTimer()
+            switch fsm.phase {
+            case .armed, .holding, .expert:
+                installPointerPollTimer()
+            default:
+                cancelPointerPollTimer()
+            }
         }
     }
 
@@ -598,6 +623,36 @@ final class ModifierHoldMonitor: @unchecked Sendable {
             CFRunLoopTimerInvalidate(guardTimer)
         }
         guardTimer = nil
+    }
+
+    private func installPointerPollTimer() {
+        guard pointerPollTimer == nil else { return }
+        let timer = CFRunLoopTimerCreateWithHandler(
+            kCFAllocatorDefault,
+            CFAbsoluteTimeGetCurrent() + 0.05,
+            0.05,
+            0,
+            0
+        ) { [weak self] _ in
+            guard let self else { return }
+            switch self.fsm.phase {
+            case .armed, .holding, .expert:
+                self.notePointer(NSEvent.mouseLocation)
+            default:
+                break
+            }
+        }
+        pointerPollTimer = timer
+        if let timer {
+            CFRunLoopAddTimer(CFRunLoopGetCurrent(), timer, .commonModes)
+        }
+    }
+
+    private func cancelPointerPollTimer() {
+        if let pointerPollTimer {
+            CFRunLoopTimerInvalidate(pointerPollTimer)
+        }
+        pointerPollTimer = nil
     }
 
     private func guardPoll() {

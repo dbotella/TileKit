@@ -28,15 +28,15 @@ struct ShortcutsSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
             HStack {
-                Text("Clavier détecté : \(chrome.homeRow)")
+                Text(L10n.t(.shortcutsKeyboardDetected, chrome.homeRow))
                     .tkFont(.caption)
                     .foregroundStyle(TileKitTheme.textSecondary)
                 Spacer()
-                Button("Aide complète…") { model.showDiscoverySheet = true }
+                Button(L10n.t(.shortcutsFullHelp)) { model.showDiscoverySheet = true }
                     .controlSize(.small)
             }
 
-            Picker("Filtre", selection: $filter) {
+            Picker(L10n.t(.shortcutsFilter), selection: $filter) {
                 ForEach(ShortcutBrowseFilter.allCases) { item in
                     Text(item.title).tag(item)
                 }
@@ -44,21 +44,21 @@ struct ShortcutsSettingsView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
 
-            TextField("Filtrer les raccourcis", text: $localQuery)
+            TextField(L10n.t(.shortcutsFilterPlaceholder), text: $localQuery)
                 .textFieldStyle(.roundedBorder)
 
             TileKitCallout(
                 symbol: "info.circle",
-                title: "Source unique : KeybindingCatalog",
-                detail: "Pavage / positionnement : interrupteur = raccourci global (off par défaut). Menu natif toujours listé si « Afficher le placement dans le menu » est on. Enregistrement des accords ensuite.",
+                title: L10n.t(.shortcutsCatalogTitle),
+                detail: L10n.t(.shortcutsCatalogDetail),
                 tint: TileKitTheme.accent
             )
 
             if groups.isEmpty {
                 TileKitEmptyState(
                     symbol: "keyboard",
-                    title: "Aucun raccourci",
-                    detail: "Aucun résultat pour ce filtre. Efface la recherche ou change d’onglet."
+                    title: L10n.t(.shortcutsEmptyTitle),
+                    detail: L10n.t(.shortcutsEmptyDetail)
                 )
             } else {
                 ForEach(groups) { group in
@@ -154,9 +154,9 @@ enum ShortcutBrowseFilter: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .all: return "Tous"
-        case .global: return "Globaux"
-        case .contextual: return "Contextuels"
+        case .all: return L10n.t(.shortcutsFilterAll)
+        case .global: return L10n.t(.shortcutsFilterGlobal)
+        case .contextual: return L10n.t(.shortcutsFilterContextual)
         }
     }
 

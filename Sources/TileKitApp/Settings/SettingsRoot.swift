@@ -25,7 +25,7 @@ struct SettingsRoot: View {
                         Text("TileKit")
                             .tkFont(.headline)
                             .foregroundStyle(TileKitTheme.textPrimary)
-                        Text("\(TileKitVersion.string) · Réglages")
+                        Text("\(TileKitVersion.string) · \(L10n.t(.settingsChromeTitle))")
                             .tkFont(.caption)
                             .foregroundStyle(TileKitTheme.textSecondary)
                     }
@@ -39,7 +39,7 @@ struct SettingsRoot: View {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .searchable(text: $searchText, placement: .sidebar, prompt: "Rechercher un réglage")
+        .searchable(text: $searchText, placement: .sidebar, prompt: L10n.t(.settingsSearchPrompt))
         .onChange(of: searchText) { _, query in
             if let selection, !selection.matches(query: query) {
                 self.selection = visibleSections.first

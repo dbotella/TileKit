@@ -189,6 +189,12 @@ public enum L10nKey: String, CaseIterable, Sendable {
 
     // Menu / common UI
     case menuChange
+    case menuPaveDesk
+    case menuChangeLayout
+    case menuOtherLayouts
+    case menuStopPaving
+    case menuPlaceNamed
+    case menuNoActiveWindow
     case menuDesks
     case menuAllLayouts
     case menuSettings
@@ -219,6 +225,15 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case windowsOne
     case windowsMany
     case mainPrefix
+    case mainMenuLabel
+    case mainWouldBeLabel
+    case mainSourcePinned
+    case mainSourceApp
+    case mainSourceFollowed
+    case mainSourceGuessed
+    case mainChange
+    case mainUnpin
+    case mainPinHint
     case tilingOnSpace
     case unavailableSpacesDetail
     case applyFailedGeneric
@@ -252,4 +267,91 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case themeCatppuccinDetail
     case themeMaterialDetail
     case themeDraculaDetail
+
+    // Settings body copy (was hardcoded French)
+    case currentDeskSection
+    case currentDeskDisplayedTitle
+    case currentDeskLogicalName
+    case currentDeskSave
+    case currentDeskSaved
+    case currentDeskNamesLocal
+    case launchAtLoginSection
+    case launchAtLoginToggle
+    case launchAtLoginDetail
+    case menuBarSection
+    case menuBarAccessoryDetail
+    case themePresetPicker
+    case themeGroupGeneral
+    case themeGroupVision
+    case textSizeSection
+    case textSizeReduceHelp
+    case textSizeIncreaseHelp
+    case textSizeApplies
+    case systemAccessibilitySection
+    case systemAccessibilityReduceTransparency
+    case systemAccessibilityReduceMotion
+    case wheelActivationSection
+    case wheelFactTiling
+    case wheelFactTilingValue
+    case wheelFactFlick
+    case wheelFactCorner
+    case wheelFactCornerValue
+    case wheelFactPlacement
+    case wheelFactPlacementValue
+    case wheelFactCycle
+    case wheelFactCycleValue
+    case wheelDelaysFixed
+    case wheelOpacitiesSection
+    case wheelBackplateLabel
+    case wheelPreviewLabel
+    case wheelReduceTransparencyNote
+    case placementOptInTitle
+    case placementOptInDetail
+    case greenButtonSection
+    case greenButtonMaximize
+    case greenButtonDetail
+    case otherManagersSection
+    case noOtherManagers
+    case rescanner
+    case settingsSearchPrompt
+    case settingsChromeTitle
+    case shortcutsKeyboardDetected
+    case shortcutsFullHelp
+    case shortcutsFilter
+    case shortcutsFilterPlaceholder
+    case shortcutsCatalogTitle
+    case shortcutsCatalogDetail
+    case shortcutsEmptyTitle
+    case shortcutsEmptyDetail
+    case shortcutsFilterAll
+    case shortcutsFilterGlobal
+    case shortcutsFilterContextual
+
+    case selectorNothingToTile
+    case selectorNothingToTileDetail
+    case selectorDaemonStopped
+    case selectorDaemonActive
+    case selectorConnecting
+    case selectorApplying
+    case selectorVerifying
+    case selectorBusy
+    case selectorNoWindows
+    case selectorOneWindow
+    case selectorManyWindows
+    case selectorOpenAccessibility
+    case selectorRecheck
+    case selectorQuitRelaunch
+    case selectorCopyCommand
+    case selectorRefresh
+    case selectorStartDaemon
+    case selectorFrontmostDefault
+    case selectorFill
+    case selectorShortcutsHelp
+    case currentDeskCardTitle
+    case stopAction
+    case unmanagedTitle
+    case daemonStoppedTitle
+    case spacesUnavailableTitle
+    case unmanagedDetail
+    case daemonStoppedDetail
 }

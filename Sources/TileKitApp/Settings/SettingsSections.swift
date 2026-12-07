@@ -69,37 +69,37 @@ struct GeneralSettingsView: View {
                 Text(L10n.t(.usageConfirmDetail, model.usageConfirmManagedCount))
             }
 
-            TileKitSectionCard(title: "Bureau courant") {
+            TileKitSectionCard(title: L10n.t(.currentDeskSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
-                    LabeledContent("Titre affiché") {
+                    LabeledContent(L10n.t(.currentDeskDisplayedTitle)) {
                         Text(model.deskTitle)
                     }
-                    TextField("Nom logique", text: $nameDraft)
+                    TextField(L10n.t(.currentDeskLogicalName), text: $nameDraft)
                         .textFieldStyle(.roundedBorder)
                     HStack {
-                        Button(nameSaved ? "Enregistré" : "Enregistrer le nom") {
+                        Button(nameSaved ? L10n.t(.currentDeskSaved) : L10n.t(.currentDeskSave)) {
                             model.renameCurrentSpace(nameDraft)
                             nameSaved = true
                         }
                         .disabled(nameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && nameSaved)
                         Spacer()
                     }
-                    Text("Les noms restent locaux à TileKit. Mission Control ne change jamais.")
+                    Text(L10n.t(.currentDeskNamesLocal))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
 
-            TileKitSectionCard(title: "Ouverture de session") {
+            TileKitSectionCard(title: L10n.t(.launchAtLoginSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
                     Toggle(
-                        "Lancer TileKit à l’ouverture de session",
+                        L10n.t(.launchAtLoginToggle),
                         isOn: Binding(
                             get: { model.launchAtLogin.isEnabled },
                             set: { model.launchAtLogin.setEnabled($0) }
                         )
                     )
-                    Text("Désactivé par défaut. Utilise SMAppService — aucun LaunchAgent silencieux.")
+                    Text(L10n.t(.launchAtLoginDetail))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                     if let err = model.launchAtLogin.lastError {
@@ -110,9 +110,9 @@ struct GeneralSettingsView: View {
                 }
             }
 
-            TileKitSectionCard(title: "Barre de menus") {
+            TileKitSectionCard(title: L10n.t(.menuBarSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
-                    Text("TileKit tourne en accessoire : l’icône de barre de menus est toujours visible.")
+                    Text(L10n.t(.menuBarAccessoryDetail))
                         .tkFont(.callout)
                         .foregroundStyle(TileKitTheme.textSecondary)
                     Text(model.spaceSummary)
@@ -200,16 +200,16 @@ struct AppearanceSettingsView: View {
 
             TileKitSectionCard(title: L10n.t(.themeSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
-                    Picker("Préréglage", selection: Binding(
+                    Picker(L10n.t(.themePresetPicker), selection: Binding(
                         get: { model.wheelThemeSettings.preset },
                         set: { model.setWheelThemePreset($0) }
                     )) {
-                        Section("Général") {
+                        Section(L10n.t(.themeGroupGeneral)) {
                             ForEach(WheelThemePreset.general) { preset in
                                 Text(preset.displayName).tag(preset)
                             }
                         }
-                        Section("Vision des couleurs") {
+                        Section(L10n.t(.themeGroupVision)) {
                             ForEach(WheelThemePreset.visionAccessible) { preset in
                                 Text(preset.displayName).tag(preset)
                             }
@@ -225,7 +225,7 @@ struct AppearanceSettingsView: View {
                 }
             }
 
-            TileKitSectionCard(title: "Taille du texte") {
+            TileKitSectionCard(title: L10n.t(.textSizeSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
                     HStack {
                         Text(String(format: "×%.1f", model.panelTextScale))
@@ -244,26 +244,26 @@ struct AppearanceSettingsView: View {
                         } label: {
                             Image(systemName: "textformat.size.smaller")
                         }
-                        .help("Réduire (⌘−)")
+                        .help(L10n.t(.textSizeReduceHelp))
                         Button {
                             model.increaseTextScale()
                         } label: {
                             Image(systemName: "textformat.size.larger")
                         }
-                        .help("Agrandir (⌘+)")
+                        .help(L10n.t(.textSizeIncreaseHelp))
                     }
-                    Text("S’applique au sélecteur, au Composer, aux Réglages et aux panneaux. Respecte aussi ⌘+ / ⌘−.")
+                    Text(L10n.t(.textSizeApplies))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
 
-            TileKitSectionCard(title: "Accessibilité système") {
+            TileKitSectionCard(title: L10n.t(.systemAccessibilitySection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
-                    Text("« Réduire la transparence » et « Augmenter le contraste » forcent un fond opaque / Contraste élevé sur la roue.")
+                    Text(L10n.t(.systemAccessibilityReduceTransparency))
                         .tkFont(.callout)
                         .foregroundStyle(TileKitTheme.textSecondary)
-                    Text("Les animations respectent « Réduire les animations ».")
+                    Text(L10n.t(.systemAccessibilityReduceMotion))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
@@ -397,7 +397,7 @@ struct WheelSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
-            TileKitSectionCard(title: "Activation") {
+            TileKitSectionCard(title: L10n.t(.wheelActivationSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
                     Toggle(
                         L10n.t(.wheelHoldToggle),
@@ -409,9 +409,9 @@ struct WheelSettingsView: View {
                     Text(L10n.t(.wheelHoldToggleDetail))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
-                    labeledFact("Pavage", "⌃⌥ (~0,4 s) — profil Pavage / Les deux")
-                    labeledFact("Flick expert", "⌃⌥ + \(WheelKeyboardLayout.currentChrome().homeRow)")
-                    labeledFact("Coin d’écran", "Maintenir ~0,35 s → roue pavage")
+                    labeledFact(L10n.t(.wheelFactTiling), L10n.t(.wheelFactTilingValue))
+                    labeledFact(L10n.t(.wheelFactFlick), "⌃⌥ + \(WheelKeyboardLayout.currentChrome().homeRow)")
+                    labeledFact(L10n.t(.wheelFactCorner), L10n.t(.wheelFactCornerValue))
 
                     Divider().padding(.vertical, 4)
 
@@ -425,8 +425,8 @@ struct WheelSettingsView: View {
                     Text(L10n.t(.placementWheelHoldToggleDetail))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
-                    labeledFact("Placement", "⌃⌥⇧ en Les deux · ⌃⌥ en Placement")
-                    labeledFact("Cycle", "R ou molette pendant la roue")
+                    labeledFact(L10n.t(.wheelFactPlacement), L10n.t(.wheelFactPlacementValue))
+                    labeledFact(L10n.t(.wheelFactCycle), L10n.t(.wheelFactCycleValue))
 
                     Divider().padding(.vertical, 4)
 
@@ -441,21 +441,21 @@ struct WheelSettingsView: View {
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
 
-                    Text("Délais et zone morte ne sont pas encore réglables — valeurs figées volontairement.")
+                    Text(L10n.t(.wheelDelaysFixed))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                         .padding(.top, 4)
                 }
             }
 
-            TileKitSectionCard(title: "Opacités de la roue") {
+            TileKitSectionCard(title: L10n.t(.wheelOpacitiesSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
-                    Text("Le préréglage de couleurs se règle dans Apparence (toute l’app). Ici : densités de fond et d’aperçu.")
+                    Text(L10n.t(.wheelOpacitiesOnly))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
 
                     HStack {
-                        Text("Fond \(Int(model.wheelThemeSettings.backplateOpacity * 100))%")
+                        Text(L10n.t(.wheelBackplateLabel, Int(model.wheelThemeSettings.backplateOpacity * 100)))
                             .frame(width: 100, alignment: .leading)
                         Slider(
                             value: Binding(
@@ -467,7 +467,7 @@ struct WheelSettingsView: View {
                         )
                     }
                     HStack {
-                        Text("Aperçu \(Int(model.wheelThemeSettings.previewOpacity * 100))%")
+                        Text(L10n.t(.wheelPreviewLabel, Int(model.wheelThemeSettings.previewOpacity * 100)))
                             .frame(width: 100, alignment: .leading)
                         Slider(
                             value: Binding(
@@ -479,7 +479,7 @@ struct WheelSettingsView: View {
                         )
                     }
 
-                    Text("Si « Réduire la transparence » ou « Augmenter le contraste » est actif, le fond devient opaque / Contraste élevé d’office.")
+                    Text(L10n.t(.wheelReduceTransparencyNote))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
 
@@ -566,33 +566,33 @@ struct PlacementSettingsView: View {
 
             TileKitCallout(
                 symbol: "info.circle",
-                title: "Raccourcis opt-in",
-                detail: "Chaque interrupteur arme le raccourci global ⌃⌥. Le menu liste toujours les actions (grisé sans fenêtre cible). « Appliquer une fois » et « Copier la commande » restent disponibles ici.",
+                title: L10n.t(.placementOptInTitle),
+                detail: L10n.t(.placementOptInDetail),
                 tint: TileKitTheme.accent
             )
 
             placementBlock(title: L10n.t(.kbCatPaving), entries: pavingEntries, showApply: true)
             placementBlock(title: L10n.t(.kbCatPositioning), entries: positioningEntries, showApply: false)
 
-            TileKitSectionCard(title: "Bouton vert") {
+            TileKitSectionCard(title: L10n.t(.greenButtonSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
                     Toggle(
-                        "Maximiser au lieu du plein écran",
+                        L10n.t(.greenButtonMaximize),
                         isOn: Binding(
                             get: { model.greenButtonMaximizeEnabled },
                             set: { model.setGreenButtonMaximizeEnabled($0) }
                         )
                     )
-                    Text("Remplace le plein écran par une maximisation dans la zone de travail visible. Option + clic conserve le zoom système. Nécessite Accessibilité.")
+                    Text(L10n.t(.greenButtonDetail))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
 
-            TileKitSectionCard(title: "Autres gestionnaires") {
+            TileKitSectionCard(title: L10n.t(.otherManagersSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
                     if model.competingWindowManagers.isEmpty {
-                        TileKitStatusPill(title: "Aucun autre gestionnaire détecté", kind: .ok, symbol: "checkmark.circle")
+                        TileKitStatusPill(title: L10n.t(.noOtherManagers), kind: .ok, symbol: "checkmark.circle")
                     } else {
                         TileKitStatusPill(
                             title: model.competingWindowManagers.joined(separator: ", "),
@@ -600,7 +600,7 @@ struct PlacementSettingsView: View {
                             symbol: "exclamationmark.triangle"
                         )
                     }
-                    Button("Rescanner") { model.refreshCompetingWindowManagers() }
+                    Button(L10n.t(.rescanner)) { model.refreshCompetingWindowManagers() }
                         .controlSize(.small)
                 }
             }

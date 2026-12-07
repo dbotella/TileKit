@@ -75,10 +75,11 @@ public struct LayoutWheelSession: Equatable, Sendable {
         self.equalAxis = .horizontal
         self.gridColumns = 2
         self.availableMains = availableMains
+        // Prefer an explicit/fuzzy match. Never silently fall through to
+        // alphabetical[0] when a preferred name was given but didn't exact-match
+        // (that made Ghostty win over "Grok" / "Grok Desktop").
         if let preferredMain,
-           let index = availableMains.firstIndex(where: {
-               $0.localizedCaseInsensitiveCompare(preferredMain) == .orderedSame
-           })
+           let index = Self.indexOfPreferred(preferredMain, in: availableMains)
         {
             self.mainAppIndex = index
         } else {
@@ -86,6 +87,23 @@ public struct LayoutWheelSession: Equatable, Sendable {
         }
         self.pointerDX = 0
         self.pointerDY = 0
+    }
+
+    /// Exact case-insensitive match, then containment either way
+    /// ("Grok" ↔ "Grok Desktop").
+    public static func indexOfPreferred(_ preferred: String, in names: [String]) -> Int? {
+        let needle = preferred.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return nil }
+        if let exact = names.firstIndex(where: {
+            $0.localizedCaseInsensitiveCompare(needle) == .orderedSame
+        }) {
+            return exact
+        }
+        let lower = needle.lowercased()
+        return names.firstIndex { name in
+            let hay = name.lowercased()
+            return hay.contains(lower) || lower.contains(hay)
+        }
     }
 
     public var organization: LayoutWheelOrganization {

@@ -44,4 +44,20 @@ struct SpaceConfigStoreTests {
         #expect(store.config(for: 1)?.preferredLayout == "bsp")
         #expect(store.config(for: 2)?.gap == 16)
     }
+
+    @Test("main clear drops both pin and preferred app")
+    func clearMainDropsAppAndPin() {
+        var store = SpaceConfigStore()
+        store.update(
+            spaceID: 42,
+            mainApp: "Grok Build",
+            mainPin: MainWindowPin(windowID: 1, app: "Grok Build")
+        )
+        #expect(store.config(for: 42)?.mainApp == "Grok Build")
+        #expect(store.config(for: 42)?.mainPin != nil)
+
+        store.update(spaceID: 42, clearMainApp: true, clearMainPin: true)
+        #expect(store.config(for: 42)?.mainApp == nil)
+        #expect(store.config(for: 42)?.mainPin == nil)
+    }
 }

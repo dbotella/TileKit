@@ -174,6 +174,18 @@ struct ChordFSMTests {
         #expect(fsm.phase == .suppressed)
     }
 
+    @Test("GuardChordReleased while Holding applies then returns Idle (unstick)")
+    func guardUnsticksHolding() {
+        var fsm = ChordFSM()
+        var ctx = bothCtx()
+        _ = feed(&fsm, .chordDown(shift: false, leftOption: nil, rightOption: nil), context: &ctx)
+        _ = feed(&fsm, .delayElapsed, context: &ctx)
+        #expect(fsm.phase == .holding)
+        let r = feed(&fsm, .guardChordReleased, context: &ctx)
+        #expect(fsm.phase == .idle)
+        #expect(r.actions.contains { if case .apply = $0 { return true }; return false })
+    }
+
     // MARK: - PendingApply / guard
 
     @Test("Return while Holding paving → PendingApply; ChordUp applies once")
@@ -404,5 +416,107 @@ struct ChordFSMTests {
         let r = feed(&fsm, .delayElapsed, context: &ctx)
         #expect(r.actions.isEmpty)
         #expect(fsm.phase == .suppressed)
+    }
+
+    @Test("Holding paving R emits refine")
+    func pavingRefine() {
+        var fsm = ChordFSM()
+        var ctx = bothCtx()
+        _ = feed(&fsm, .chordDown(shift: false, leftOption: nil, rightOption: nil), context: &ctx)
+        _ = feed(&fsm, .delayElapsed, context: &ctx)
+        let r = feed(&fsm, .keyDown(.wheelOwned(.cycle), keycode: 15), context: &ctx)
+        #expect(r.consume)
+        #expect(r.actions == [.refine])
+    }
+
+    @Test("Holding Tab / peek / X emit dedicated actions")
+    func pavingQuasimodeExtras() {
+        var fsm = ChordFSM()
+        var ctx = bothCtx()
+        _ = feed(&fsm, .chordDown(shift: false, leftOption: nil, rightOption: nil), context: &ctx)
+        _ = feed(&fsm, .delayElapsed, context: &ctx)
+        #expect(feed(&fsm, .keyDown(.wheelOwned(.tabForward), keycode: 48), context: &ctx).actions == [.cycleMain(forward: true)])
+        #expect(feed(&fsm, .keyDown(.wheelOwned(.peek), keycode: 35), context: &ctx).actions == [.peekChanged(true)])
+        #expect(feed(&fsm, .keyDown(.wheelOwned(.sketchCut), keycode: 7), context: &ctx).actions == [.sketchCut])
+    }
+
+    @Test("profileChanged suppresses Armed when both wheels disabled")
+    func profileDisablesWheels() {
+        var fsm = ChordFSM()
+        var ctx = bothCtx()
+        _ = feed(&fsm, .chordDown(shift: false, leftOption: nil, rightOption: nil), context: &ctx)
+        #expect(fsm.phase == .armed)
+        ctx.pavingEnabled = false
+        ctx.placementEnabled = false
+        let r = feed(&fsm, .profileChanged, context: &ctx)
+        #expect(fsm.phase == .suppressed)
+        #expect(r.actions == [.cancelDelay])
+    }
+
+    // MARK: - Carbon exacts (ADR 029 measure)
+
+    @Test("Holding then Carbon exact → Suppressed, consume=false, no action")
+    func carbonExactWhileHoldingSuppressesWithoutConsume() {
+        var fsm = ChordFSM()
+        var ctx = bothCtx()
+        _ = feed(&fsm, .chordDown(shift: false, leftOption: nil, rightOption: nil), context: &ctx)
+        _ = feed(&fsm, .delayElapsed, context: &ctx)
+        #expect(fsm.phase == .holding)
+        let r = feed(&fsm, .keyDown(.carbonExact, keycode: 17), context: &ctx) // ⌃⌥T
+        #expect(r.consume == false)
+        #expect(r.actions == [.hideHUD, .hidePreview])
+        #expect(fsm.phase == .suppressed)
+        #expect(!fsm.swallowedKeycodes.contains(17))
+    }
+
+    @Test("ChordUp after Carbon suppress → Idle, no apply")
+    func carbonExactThenReleaseNoApply() {
+        var fsm = ChordFSM()
+        var ctx = bothCtx()
+        _ = feed(&fsm, .chordDown(shift: false, leftOption: nil, rightOption: nil), context: &ctx)
+        _ = feed(&fsm, .delayElapsed, context: &ctx)
+        _ = feed(&fsm, .keyDown(.carbonExact, keycode: 17), context: &ctx)
+        let up = feed(&fsm, .chordUp, context: &ctx)
+        #expect(fsm.phase == .idle)
+        #expect(up.actions.isEmpty)
+        #expect(!up.actions.contains { if case .apply = $0 { return true }; return false })
+    }
+
+    @Test("Carbon exact keyUp is not consumed (only swallowed keys)")
+    func carbonExactKeyUpPasses() {
+        var fsm = ChordFSM()
+        var ctx = bothCtx()
+        _ = feed(&fsm, .chordDown(shift: false, leftOption: nil, rightOption: nil), context: &ctx)
+        _ = feed(&fsm, .keyDown(.carbonExact, keycode: 17), context: &ctx)
+        let up = feed(&fsm, .keyUp(keycode: 17), context: &ctx)
+        #expect(up.consume == false)
+        #expect(fsm.swallowedKeycodes.isEmpty)
+    }
+
+    @Test("classifier prefers carbonExact over panelT / quasimode")
+    func classifierCarbonExactWins() {
+        let carbon = BindingSnapshot(chords: [
+            CarbonChord(keyCode: 17, control: true, option: true, shift: false, command: false),
+        ])
+        #expect(
+            ChordKeyClassifier.classify(
+                keycode: 17,
+                shift: false,
+                phase: .holding,
+                lockedKind: .paving,
+                snapEnabled: { _ in false },
+                carbonExacts: carbon
+            ) == .carbonExact
+        )
+        #expect(
+            ChordKeyClassifier.classify(
+                keycode: 17,
+                shift: false,
+                phase: .armed,
+                lockedKind: nil,
+                snapEnabled: { _ in false },
+                carbonExacts: carbon
+            ) == .carbonExact
+        )
     }
 }

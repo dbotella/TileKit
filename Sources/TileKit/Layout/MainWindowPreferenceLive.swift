@@ -14,7 +14,7 @@ extension MainWindowPreference {
         }
         return MainWindowPreference(
             mainApp: mainApp,
-            frontmostPID: NSWorkspace.shared.frontmostApplication?.processIdentifier
+            frontmostPID: FrontmostPIDCapture.usable()
         )
     }
 

@@ -40,13 +40,15 @@ public enum MainWindowOrdering {
             ordered.append(remaining.remove(at: index))
         }
 
-        if let pid = preference.frontmostPID {
-            let front = remaining.filter { $0.pid == pid }.sorted { $0.id < $1.id }
+        if let pid = preference.frontmostPID, !FrontmostPIDCapture.isTileKitPID(pid) {
+            // Preserve discovery order among frontmost-PID windows (front→back).
+            let front = remaining.filter { $0.pid == pid }
             ordered.append(contentsOf: front)
             remaining.removeAll { $0.pid == pid }
         }
 
-        ordered.append(contentsOf: remaining.sorted { $0.id < $1.id })
+        // Keep arrival / z-order — never sort by CGWindowID (oldest wins Ghostty).
+        ordered.append(contentsOf: remaining)
         return ordered
     }
 

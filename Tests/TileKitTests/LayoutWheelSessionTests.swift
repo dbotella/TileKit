@@ -124,6 +124,28 @@ struct LayoutWheelSessionTests {
         #expect(session.label.contains("Ghostty"))
     }
 
+    @Test("preferred main fuzzy-matches Grok → Grok Desktop (not Ghostty)")
+    func preferredMainFuzzyNotAlphabetical() {
+        let session = LayoutWheelSession(
+            suggestions: suggestions,
+            ratio: 0.6,
+            availableMains: ["Cursor", "Ghostty", "Grok Desktop", "Safari"],
+            preferredMain: "Grok"
+        )
+        #expect(session.mainApp == "Grok Desktop")
+        #expect(session.selectedIntent.mainApp == "Grok Desktop")
+        #expect(session.mainApp != "Ghostty")
+    }
+
+    @Test("indexOfPreferred prefers exact then containment")
+    func indexOfPreferred() {
+        let names = ["Cursor", "Ghostty", "Grok Desktop", "Safari"]
+        #expect(LayoutWheelSession.indexOfPreferred("Ghostty", in: names) == 1)
+        #expect(LayoutWheelSession.indexOfPreferred("grok", in: names) == 2)
+        #expect(LayoutWheelSession.indexOfPreferred("Grok Desktop", in: names) == 2)
+        #expect(LayoutWheelSession.indexOfPreferred("Terminal", in: names) == nil)
+    }
+
     @Test("leaving the hub for a non-recommended petal is flagged")
     func leavingRecommendation() {
         var session = LayoutWheelSession(suggestions: suggestions, ratio: 0.6)

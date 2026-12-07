@@ -30,8 +30,8 @@ struct LayoutSelectorView: View {
             if model.previewWindowCount == 0, model.accessibilityTrusted, model.lastError.isEmpty {
                 TileKitEmptyState(
                     symbol: "rectangle.dashed",
-                    title: "Rien à tuiler",
-                    detail: "Ouvre des fenêtres sur ce Space, puis actualise."
+                    title: L10n.t(.selectorNothingToTile),
+                    detail: L10n.t(.selectorNothingToTileDetail)
                 )
                 .frame(maxHeight: 140)
             }
@@ -223,7 +223,7 @@ struct LayoutSelectorView: View {
             }
             Spacer(minLength: 8)
             TileKitStatusPill(
-                title: model.daemonRunning ? "Daemon" : "Daemon arrêté",
+                title: model.daemonRunning ? "Daemon" : L10n.t(.selectorDaemonStopped),
                 kind: model.daemonRunning ? .ok : .warn,
                 symbol: model.daemonRunning ? "bolt.horizontal.circle.fill" : "bolt.horizontal.circle"
             )
@@ -232,25 +232,25 @@ struct LayoutSelectorView: View {
 
     private var statusRow: some View {
         Text(model.daemonRunning
-             ? "Daemon actif · \(UserFacingCopy.daemonPolicy(model.activePolicy))"
-             : "Daemon arrêté")
+             ? L10n.t(.selectorDaemonActive, UserFacingCopy.daemonPolicy(model.activePolicy))
+             : L10n.t(.selectorDaemonStopped))
             .tkFont(.caption)
             .foregroundStyle(TileKitTheme.textSecondary)
     }
 
     private var operationStatusText: String {
         switch model.operationState.phase {
-        case .connecting: return "Connexion…"
-        case .applying: return "Application…"
-        case .verifying: return "Vérification…"
-        default: return "En cours…"
+        case .connecting: return L10n.t(.selectorConnecting)
+        case .applying: return L10n.t(.selectorApplying)
+        case .verifying: return L10n.t(.selectorVerifying)
+        default: return L10n.t(.selectorBusy)
         }
     }
 
     private var headline: String {
         let n = model.previewWindowCount
-        if n == 0 { return "Aucune fenêtre à tuiler" }
-        return n == 1 ? "1 fenêtre sur ce Space" : "\(n) fenêtres sur ce Space"
+        if n == 0 { return L10n.t(.selectorNoWindows) }
+        return n == 1 ? L10n.t(.selectorOneWindow) : L10n.t(.selectorManyWindows, n)
     }
 
     private var subhead: String {
@@ -264,13 +264,13 @@ struct LayoutSelectorView: View {
         TileKitErrorBanner(message: model.lastError) {
             if !model.accessibilityTrusted {
                 HStack(spacing: 8) {
-                    Button("Ouvrir Accessibilité") {
+                    Button(L10n.t(.selectorOpenAccessibility)) {
                         model.openAccessibilitySettings()
                     }
-                    Button("Revérifier") {
+                    Button(L10n.t(.selectorRecheck)) {
                         model.checkAccessibility(prompt: true)
                     }
-                    Button("Quitter & relancer") {
+                    Button(L10n.t(.selectorQuitRelaunch)) {
                         model.relaunchForAccessibility()
                     }
                     .keyboardShortcut("r", modifiers: [.command, .option])
@@ -352,7 +352,7 @@ struct LayoutSelectorView: View {
         .buttonStyle(.plain)
         .disabled(state == .incompatible && LayoutRegistry.descriptor(for: kind).mutatesWindows)
         .contextMenu {
-            Button("Copier la commande") { model.copyCommand(for: kind) }
+            Button(L10n.t(.selectorCopyCommand)) { model.copyCommand(for: kind) }
         }
         .help(LayoutRegistry.descriptor(for: kind).summary)
         .accessibilityLabel("\(kind.displayName)")
@@ -360,7 +360,7 @@ struct LayoutSelectorView: View {
 
     private var controls: some View {
         HStack(spacing: 8) {
-            Button(model.daemonRunning ? "Actualiser" : "Démarrer le daemon") {
+            Button(model.daemonRunning ? L10n.t(.selectorRefresh) : L10n.t(.selectorStartDaemon)) {
                 if model.daemonRunning {
                     model.refresh(force: true)
                 } else {
@@ -368,7 +368,7 @@ struct LayoutSelectorView: View {
                 }
             }
             Menu {
-                Button("Premier plan (défaut)") {
+                Button(L10n.t(.selectorFrontmostDefault)) {
                     model.setMainApp(nil)
                 }
                 if !model.eligibleOwnerNames.isEmpty {
@@ -410,16 +410,16 @@ struct LayoutSelectorView: View {
                     .lineLimit(2)
             }
             HStack(spacing: 8) {
-                Text("\(model.hotkeyStatus) · Esc ferme")
+                Text("\(model.hotkeyStatus) · Esc")
                     .tkFont(size: 11, weight: .semibold, design: .monospaced)
                     .foregroundStyle(TileKitTheme.textSecondary)
                 Spacer(minLength: 0)
-                Button("Remplir…") {
+                Button(L10n.t(.selectorFill)) {
                     model.startDeskFill(kind: model.focusedKind)
                 }
                 .buttonStyle(.plain)
                 .tkFont(.caption, weight: .semibold)
-                Button("Raccourcis ?") {
+                Button(L10n.t(.selectorShortcutsHelp)) {
                     model.showDiscoverySheet = true
                 }
                 .buttonStyle(.plain)

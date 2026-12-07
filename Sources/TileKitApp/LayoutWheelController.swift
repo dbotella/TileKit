@@ -162,12 +162,12 @@ final class LayoutWheelController {
         modeBanner = nil
         recordGesture(cornerDrag ? "wheel.cornerDrag" : "wheel.begin")
         let intents = model.suggestedIntents.map(\.intent)
-        let mains = model.eligibleOwnerNames
+        let bootstrap = model.wheelMainBootstrap()
         let wheel = LayoutWheelSession(
             suggestions: intents,
             ratio: model.ratio,
-            availableMains: mains,
-            preferredMain: model.mainApp
+            availableMains: bootstrap.mains,
+            preferredMain: bootstrap.preferred
         )
         session = wheel
         keyChrome = WheelKeyboardLayout.currentChrome()
@@ -217,11 +217,11 @@ final class LayoutWheelController {
         guard let model else { return }
         let managed = model.isPlacementDeskManaged
         let gap = model.gap
-        // Geometry on a background queue — HUD/overlay join on main (ADR 028).
+        let work = model.workArea
+        guard work.width > 0 else { return }
+        let primaryMaxY = NSScreen.screens.map(\.frame.maxY).max() ?? 0
+        // Pure geometry off the main actor — overlay show returns to main (ADR 028).
         DispatchQueue.global(qos: .userInitiated).async {
-            let displays = DisplayDiscovery.discover()
-            let work = PreviewService.workAreaCG(from: displays)
-            guard work.width > 0 else { return }
             let ratio = ChordFSM.sizeRatio(for: sizeIndex)
             let frame = ChordFSM.cyclesSize(action)
                 ? RectangleSnap.frame(for: action, ratio: ratio, in: work)
@@ -239,7 +239,6 @@ final class LayoutWheelController {
                 managed: managed,
                 gap: gap
             )
-            let primaryMaxY = NSScreen.screens.map(\.frame.maxY).max() ?? 0
             DispatchQueue.main.async {
                 PlacementPreviewOverlayController.shared.show(scene: scene, primaryMaxY: primaryMaxY)
             }
@@ -250,7 +249,7 @@ final class LayoutWheelController {
         PlacementPreviewOverlayController.shared.hide()
     }
 
-    private static func slot(for action: RectangleSnapAction) -> PlacementWheelSlot {
+    nonisolated private static func slot(for action: RectangleSnapAction) -> PlacementWheelSlot {
         switch action {
         case .leftHalf, .firstThird: return .left
         case .rightHalf, .lastThird: return .right
@@ -391,11 +390,12 @@ final class LayoutWheelController {
         }
         guard model.accessibilityTrusted else { return }
         cancelled = false
+        let bootstrap = model.wheelMainBootstrap()
         var wheel = LayoutWheelSession(
             suggestions: model.suggestedIntents.map(\.intent),
             ratio: model.ratio,
-            availableMains: model.eligibleOwnerNames,
-            preferredMain: model.mainApp
+            availableMains: bootstrap.mains,
+            preferredMain: bootstrap.preferred
         )
         wheel.select(sector)
         session = wheel

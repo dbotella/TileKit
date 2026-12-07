@@ -67,10 +67,14 @@ public struct WindowTarget: Equatable, Sendable, Codable {
             throw WindowTargetError.ambiguous
         }
 
-        if let pid = frontmostPID, let match = candidates.first(where: { $0.pid == pid }) {
+        if let pid = frontmostPID,
+           !FrontmostPIDCapture.isTileKitPID(pid),
+           let match = candidates.first(where: { $0.pid == pid })
+        {
             return match.id
         }
-        return candidates.sorted { $0.id < $1.id }[0].id
+        // Discovery order = front→back; do not prefer oldest CGWindowID.
+        return candidates[0].id
     }
 
     private static func norm(_ value: String?) -> String? {

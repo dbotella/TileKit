@@ -6,7 +6,7 @@ struct CurrentLayoutCard: View {
     var showActions: Bool = true
 
     var body: some View {
-        TileKitSectionCard(title: "Bureau actuel") {
+        TileKitSectionCard(title: L10n.t(.currentDeskCardTitle)) {
             HStack(spacing: 10) {
                 glyph
                 VStack(alignment: .leading, spacing: 2) {
@@ -28,7 +28,7 @@ struct CurrentLayoutCard: View {
                         Button(model.undoLabel) { model.undoLastLayout() }
                             .disabled(!model.canUndo || model.isBusy)
                             .help(model.undoLabel)
-                        Button("Arrêt") { model.off(all: false) }
+                        Button(L10n.t(.stopAction)) { model.off(all: false) }
                             .disabled(model.isBusy)
                     }
                     .controlSize(.small)
@@ -57,9 +57,9 @@ struct CurrentLayoutCard: View {
     private var title: String {
         switch model.deskChrome {
         case .managed(let kind, _): return model.intentLabel(for: kind)
-        case .unmanaged: return "Arrêt"
-        case .daemonStopped: return "Daemon arrêté"
-        case .unavailable: return "Spaces indisponibles"
+        case .unmanaged: return L10n.t(.unmanagedTitle)
+        case .daemonStopped: return L10n.t(.daemonStoppedTitle)
+        case .unavailable: return L10n.t(.spacesUnavailableTitle)
         }
     }
 
@@ -68,9 +68,9 @@ struct CurrentLayoutCard: View {
         case .managed(let kind, let policy):
             return UserFacingCopy.currentLayoutDetail(kind: kind, policy: policy)
         case .unmanaged:
-            return "Ce Space n’est pas pavé tant que tu n’appliques pas une disposition"
+            return L10n.t(.unmanagedDetail)
         case .daemonStopped:
-            return "Démarre le daemon pour activer le tiling dynamique"
+            return L10n.t(.daemonStoppedDetail)
         case .unavailable:
             return UserFacingCopy.unavailableSpaces()
         }

@@ -85,17 +85,19 @@ final class PlacementWheelController {
         pendingApplyTarget = nil
         isManagedDesk = model.isPlacementDeskManaged
         managedBanner = isManagedDesk ? L10n.t(.placementManagedBanner) : nil
-        // Prefer IDs already tracked via NSWorkspace (0.22); light CG snapshot for preview only.
+        // Prefer IDs already tracked via NSWorkspace (0.22).
         if model.placementTargetWindowID == nil {
             model.capturePlacementTarget()
         }
-        previewSnapshot = Self.capturePreviewSnapshot(model: model)
         let wheel = PlacementWheelSession()
         let pointer = NSEvent.mouseLocation
         hudCenter = Self.hudAnchor(near: pointer)
         session = wheel
         lastPublishedTarget = nil
+        previewSnapshot = nil
         LayoutPreviewOverlayController.shared.hide()
+        PlacementPreviewOverlayController.shared.hide()
+        // HUD immediately; CG snapshot joins asynchronously (ADR 028).
         PlacementWheelHUDController.shared.show(
             session: wheel,
             at: hudCenter,
@@ -104,6 +106,26 @@ final class PlacementWheelController {
         )
         moved(to: pointer)
         model.lastMessage = L10n.t(.placementWheelActive)
+
+        let windowID = model.placementTargetWindowID
+        let pid = model.placementTargetPID
+        let gap = model.gap
+        let managed = isManagedDesk
+        let workArea = model.workArea
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let snap = Self.capturePreviewSnapshot(
+                windowID: windowID,
+                preferredPID: pid,
+                workArea: workArea,
+                gap: gap
+            )
+            DispatchQueue.main.async {
+                guard let self, self.session != nil else { return }
+                self.previewSnapshot = snap
+                self.isManagedDesk = managed
+                self.publishIfNeeded(force: true)
+            }
+        }
     }
 
     private func moved(to point: NSPoint) {
@@ -221,21 +243,27 @@ final class PlacementWheelController {
         return NSPoint(x: frame.midX, y: frame.midY)
     }
 
-    /// One-shot CGWindowList / display snapshot at begin — never again during the hold.
-    private static func capturePreviewSnapshot(model: AppModel) -> PreviewSnapshot? {
+    /// One-shot CGWindowList / display snapshot — safe off the main thread.
+    nonisolated private static func capturePreviewSnapshot(
+        windowID: UInt32?,
+        preferredPID: Int32?,
+        workArea: LayoutRect,
+        gap: Double
+    ) -> PreviewSnapshot? {
         let windows = WindowDiscovery.discover().windows.filter {
             $0.eligibility == .eligible && ($0.onCurrentSpace == true || $0.onCurrentSpace == nil)
         }
-        guard let target = RectangleSnapService.pickTarget(
-            from: windows,
-            windowID: model.placementTargetWindowID,
-            preferredPID: model.placementTargetPID
-        ) else {
-            return nil
+        // Pure pick — avoid @MainActor RectangleSnapService from the bg queue.
+        let target: WindowInfo?
+        if let windowID, let match = windows.first(where: { $0.id == windowID }) {
+            target = match
+        } else if let preferredPID, let match = windows.first(where: { $0.pid == preferredPID }) {
+            target = match
+        } else {
+            target = windows.first
         }
-        let displays = DisplayDiscovery.discover()
-        let work = PreviewService.workAreaCG(from: displays)
-        guard work.width > 0, work.height > 0 else { return nil }
+        guard let target else { return nil }
+        guard workArea.width > 0, workArea.height > 0 else { return nil }
         let current = LayoutRect(
             x: target.frame.x, y: target.frame.y,
             width: target.frame.width, height: target.frame.height
@@ -245,8 +273,8 @@ final class PlacementWheelController {
             current: current,
             ownerName: target.ownerName,
             siblingCount: siblings.count,
-            workArea: work,
-            gap: model.gap
+            workArea: workArea,
+            gap: gap
         )
     }
 }

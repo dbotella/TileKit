@@ -286,14 +286,25 @@ public enum TilectlRunner {
 
             case .main(let json, let clear):
                 if clear {
+                    // Always drop persisted pin + preferred app on the current Space.
+                    // Daemon window-op only works when the Space is managed; otherwise
+                    // it used to print "not managed" and leave mainApp intact.
+                    if let sid = SpaceDiscovery.currentSpaceIDs(from: SpaceDiscovery.discover()).first {
+                        var store = SpaceConfigStore.loadOrEmpty()
+                        store.update(spaceID: sid, clearMainApp: true, clearMainPin: true)
+                        try? store.save()
+                    }
                     if ServiceController.status().running {
                         let report = WindowOpsService.perform(.mainClear, apply: true)
-                        if !json { stdout(report.message) }
-                    } else if let sid = SpaceDiscovery.currentSpaceIDs(from: SpaceDiscovery.discover()).first {
-                        var store = SpaceConfigStore.loadOrEmpty()
-                        store.update(spaceID: sid, clearMainPin: true)
-                        try? store.save()
-                        if !json { stdout("main cleared (local)") }
+                        if !json {
+                            if report.ok {
+                                stdout(report.message)
+                            } else if report.message.contains("not managed") {
+                                stdout("main cleared")
+                            } else {
+                                stdout(report.message)
+                            }
+                        }
                     } else if !json {
                         stdout("main cleared")
                     }

@@ -14,9 +14,7 @@ public enum MainAppCycling {
 
         let index: Int
         if let current,
-           let match = names.firstIndex(where: {
-               $0.localizedCaseInsensitiveCompare(current) == .orderedSame
-           })
+           let match = LayoutWheelSession.indexOfPreferred(current, in: names)
         {
             index = match + 1 // offset past the leading `nil`
         } else if current == nil {

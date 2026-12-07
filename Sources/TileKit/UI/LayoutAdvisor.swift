@@ -108,6 +108,7 @@ public struct LayoutIntentSuggestion: Equatable, Sendable {
 
 /// Ranks built-in layouts from real desk context. Never auto-applies a layout.
 public enum LayoutAdvisor {
+
     // MARK: - Context-aware API
 
     public static func evaluate(kind: LayoutKind, context: AdvisorContext) -> LayoutEvaluation {

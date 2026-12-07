@@ -10,7 +10,8 @@ public final class DynamicTilingRuntime: @unchecked Sendable {
         var mainApp: String?
         var mainPin: MainWindowPin?
         /// Snapshot of frontmost PID at enable (selector steals focus otherwise).
-        /// Never replaced by live frontmost on later reconciles — avoids reshuffle on DnD/focus.
+        /// Wins over live frontmost on reconcile (`FrontmostPIDCapture.forReconcile`).
+        /// Never stores TileKit’s own PID.
         var frontmostPID: Int32?
         var bsp: BSPSession?
         var lastFrames: [UInt32: LayoutRect] = [:]
@@ -78,8 +79,8 @@ public final class DynamicTilingRuntime: @unchecked Sendable {
         let stored = store.config(for: spaceID)
         let resolvedMain = (mainApp ?? stored?.mainApp)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let frozenFrontmost = frontmostPID
-            ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
+        // Never freeze TileKit itself as “frontmost” (selector/menu/wheel steal focus).
+        let frozenFrontmost = FrontmostPIDCapture.usable(explicit: frontmostPID)
         var session = SpaceSession(
             kind: kind,
             config: config,
@@ -168,7 +169,10 @@ public final class DynamicTilingRuntime: @unchecked Sendable {
                         && SpaceDiscovery.currentSpaceIDs(from: spaces).contains(spaceID)))
         }
         let byID = Dictionary(uniqueKeysWithValues: eligible.map { ($0.id, $0) })
-        let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let frontPID = FrontmostPIDCapture.forReconcile(
+            session: session.frontmostPID,
+            live: FrontmostPIDCapture.usable()
+        )
         let displays = DisplayDiscovery.discover()
         let workArea = PreviewService.workAreaCG(from: displays)
 
@@ -250,7 +254,15 @@ public final class DynamicTilingRuntime: @unchecked Sendable {
             let previousPin = session.mainPin
             let snapshotFrames = session.lastFrames
             session.mainPin = nil
-            persistPin(spaceID: spaceID, pin: nil, mainApp: session.mainApp, clearPin: true)
+            session.mainApp = nil
+            // Clear both pin and preferred app — otherwise `tilectl main` keeps source `.app`.
+            persistPin(
+                spaceID: spaceID,
+                pin: nil,
+                mainApp: nil,
+                clearPin: true,
+                clearMainApp: true
+            )
             if !dryRun {
                 var history = SpaceUndoHistory.loadOrEmpty()
                 try? history.append(
@@ -583,12 +595,14 @@ public final class DynamicTilingRuntime: @unchecked Sendable {
         spaceID: UInt64,
         pin: MainWindowPin?,
         mainApp: String?,
-        clearPin: Bool
+        clearPin: Bool,
+        clearMainApp: Bool = false
     ) {
         var store = SpaceConfigStore.loadOrEmpty()
         store.update(
             spaceID: spaceID,
             mainApp: mainApp,
+            clearMainApp: clearMainApp,
             mainPin: pin,
             clearMainPin: clearPin
         )
@@ -601,11 +615,14 @@ public final class DynamicTilingRuntime: @unchecked Sendable {
         let sid = spaceID ?? currentManagedOrActiveSpaceID()
         let spaces = SpaceDiscovery.discover()
         let windows = WindowDiscovery.discover(spaces: spaces).windows
-        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         guard let sid else {
-            return MainWindowPin.Resolved(window: nil, source: .frontmost, spaceID: nil)
+            return MainWindowPin.Resolved(window: nil, source: .zorder, spaceID: nil)
         }
         let session = sessions[sid]
+        let front = FrontmostPIDCapture.forReconcile(
+            session: session?.frontmostPID,
+            live: FrontmostPIDCapture.usable()
+        )
         let store = SpaceConfigStore.loadOrEmpty().config(for: sid)
         return MainWindowPin.resolve(
             pin: session?.mainPin ?? store?.mainPin,
@@ -684,14 +701,18 @@ public final class DynamicTilingRuntime: @unchecked Sendable {
                 continue
             }
 
-            // Live frontmost only for pin fallback / app match — sticky order still stable.
-            let liveFrontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            // Session intention (captured at enable/apply) beats live focus.
+            let liveFrontmost = FrontmostPIDCapture.usable()
+            let resolvedFrontmost = FrontmostPIDCapture.forReconcile(
+                session: session.frontmostPID,
+                live: liveFrontmost
+            )
             let resolvedPrimary = MainWindowPin.resolve(
                 pin: session.mainPin,
                 mainApp: session.mainApp,
                 windows: eligible,
                 spaceID: spaceID,
-                frontmostPID: liveFrontmost ?? session.frontmostPID,
+                frontmostPID: resolvedFrontmost,
                 bundleIDForPID: ProcessBundleID.bundleID(for:)
             )
             let preference = MainWindowPreference(

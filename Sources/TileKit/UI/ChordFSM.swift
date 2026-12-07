@@ -35,6 +35,8 @@ public enum ChordKeyClass: Equatable, Sendable {
     case oneShotSnap(RectangleSnapAction)
     case expertSector(LayoutWheelSector)
     case wheelOwned(ChordWheelCommand)
+    /// Exact chord owned by Carbon — tap must not consume (ADR 029 measure).
+    case carbonExact
     case foreign
     case quasimodeIgnore
     case other
@@ -47,8 +49,24 @@ public enum ChordKeyClassifier {
         shift: Bool,
         phase: ChordPhase,
         lockedKind: WheelChordKind?,
-        snapEnabled: (RectangleSnapAction) -> Bool
+        snapEnabled: (RectangleSnapAction) -> Bool,
+        carbonExacts: BindingSnapshot = BindingSnapshot(),
+        control: Bool = true,
+        option: Bool = true,
+        command: Bool = false
     ) -> ChordKeyClass {
+        // Carbon exacts win over panelT / wheelOwned / snaps so the tap never
+        // swallows a keyDown RegisterEventHotKey still needs.
+        if carbonExacts.containsCarbonExact(
+            keyCode: keycode,
+            control: control,
+            option: option,
+            shift: shift,
+            command: command
+        ) {
+            return .carbonExact
+        }
+
         let inQuasimode = phase == .holding || phase == .expert
 
         if inQuasimode {
@@ -567,11 +585,19 @@ public struct ChordFSM: Equatable, Sendable {
             }
         }
 
+        // Carbon exact: close the wheel without consuming so RegisterEventHotKey fires.
+        if case .carbonExact = klass {
+            return onCarbonExact()
+        }
+
         if phase == .holding || phase == .expert {
             return onQuasimodeKey(klass, keycode: keycode)
         }
 
         switch klass {
+        case .carbonExact:
+            return onCarbonExact()
+
         case .panelT:
             var actions: [ChordAction] = [.openPanel]
             if phase == .armed {
@@ -623,8 +649,32 @@ public struct ChordFSM: Equatable, Sendable {
         }
     }
 
+    /// Measured rule (ADR 029): Suppressed, consume=false, never swallow.
+    private mutating func onCarbonExact() -> ChordFeedResult {
+        var actions: [ChordAction] = []
+        switch phase {
+        case .idle:
+            return .none
+        case .armed:
+            actions.append(.cancelDelay)
+            phase = .suppressed
+        case .holding, .expert, .pendingApply:
+            actions.append(.hideHUD)
+            actions.append(.hidePreview)
+            selection = nil
+            pendingPayload = nil
+            phase = .suppressed
+        case .suppressed:
+            break
+        }
+        return ChordFeedResult(actions: actions, consume: false)
+    }
+
     private mutating func onQuasimodeKey(_ klass: ChordKeyClass, keycode: Int) -> ChordFeedResult {
         switch klass {
+        case .carbonExact:
+            return onCarbonExact()
+
         case .wheelOwned(.escape), .stopTiling:
             var actions: [ChordAction] = [.hideHUD, .hidePreview]
             if case .stopTiling = klass {

@@ -24,12 +24,16 @@ struct WheelKeyChromeTests {
 
     @Test("legend explains org keys then refine keys")
     func legendLines() {
-        let lines = WheelKeyChrome.azerty.legendLines
-        #expect(lines.count == 2)
-        #expect(lines[0].contains("Z"))
-        #expect(lines[0].contains("Principal"))
-        #expect(lines[0].contains("Espace"))
-        #expect(lines[1].contains("Tab"))
-        #expect(lines[1].contains("Esc"))
+        let fr = WheelKeyChrome.azerty.legendLines(language: .french)
+        #expect(fr.count == 2)
+        #expect(fr[0].contains("Z"))
+        #expect(fr[0].contains("Principal"))
+        #expect(fr[0].contains("Espace"))
+        #expect(fr[1].contains("Tab"))
+        #expect(fr[1].contains("Esc"))
+
+        let en = WheelKeyChrome.azerty.legendLines(language: .english)
+        #expect(en[0].contains("Main"))
+        #expect(en[0].contains("Space") || en[0].contains("Suggest"))
     }
 }

@@ -92,7 +92,6 @@ Explicit switches: tiling (layouts) and positioning (snaps) can be on independen
 
 - Monolithic `SettingsPane` replaced; existing controls redistributed (no decorative fake settings).
 - Keycaps unified via `TileKitKeyCap`.
-- Local signing: codesign keychain password stored in the login keychain (no cleartext default for the normal flow).
 - **App-wide theme**: presets colour menu, Settings, selector, and wheel via `AppChromePalette`; picker in Appearance.
 - Dark-theme readability: explicit `textPrimary` / `textSecondary` + forced `colorScheme` (MenuBarExtra / NSPanel).
 - **Colour vision**: deuteranopia, protanopia, tritanopia, achromatopsia — distinct app + wheel palettes (former “Colour-blind” = deuteranopia).

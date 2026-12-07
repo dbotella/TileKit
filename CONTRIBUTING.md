@@ -1,6 +1,8 @@
 # Contributing to TileKit
 
-Thanks for looking. This public tree is a **clean-room** Swift 6 package: library, `tilectl`, `tilekitd`, and `TileKitApp`.
+Thanks for looking. This public tree is a Swift 6 package: library, `tilectl`, `tilekitd`, and `TileKitApp`.
+
+BSP / area helpers include an explicit **MIT port** of yabai geometry (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). UX ideas from GPL projects (Loop, HotkeyClash) stay **patterns only** — no vendored GPL sources.
 
 ## Before you start
 
@@ -13,10 +15,10 @@ Thanks for looking. This public tree is a **clean-room** Swift 6 package: librar
 ```bash
 swift build
 swift test
-swift build --product TileKitApp
+./scripts/make-app.sh
 ```
 
-Grant **Accessibility** (and Input Monitoring if you touch global hotkeys) to the binary you actually launch.
+Grant **Accessibility** (and Input Monitoring if you touch global hotkeys) to the **`.app`**, then Quit & Relaunch after rebuilds.
 
 ## What we welcome
 

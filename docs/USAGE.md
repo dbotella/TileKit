@@ -9,6 +9,13 @@ TILECTL="$(swift build --show-bin-path)/tilectl"
 "$TILECTL" version
 ```
 
+For a menu-bar `.app` (recommended over launching the raw SPM binary):
+
+```bash
+./scripts/make-app.sh release
+open ~/Applications/TileKit.app
+```
+
 ## Commands
 
 | Command | Purpose |
@@ -43,24 +50,28 @@ Layouts: `bsp`, `grid`, `columns`, `rows`, `main-left`, `main-right`, `main-top`
 "$TILECTL" off
 ```
 
-Profiles live in `~/Library/Application Support/TileKit/profiles/*.json` (examples seeded on first list).
+JSON layout profiles live in `~/Library/Application Support/TileKit/profiles/*.json` (examples seeded on first list).
 
-## Menu-bar app
+## Menu-bar app (0.27)
 
-```bash
-swift build --product TileKitApp
-open "$(swift build --show-bin-path)/TileKitApp"
-```
+Usage profiles in **Settings → General** choose how aggressive tiling vs placement should be:
 
-- Menu bar icon → layout grid (engine-backed thumbnails).
-- Click a tile → `apply --dynamic` via `tilekitd` (starts the daemon if needed).
-- Hotkey **⌃⌥T** opens the floating selector.
-- Hold **⌃⌥** for the layout wheel (when enabled).
-- Settings: themes, shortcuts catalogue, wheel, desks, permissions.
+| Profile | Typical hold chords |
+|---------|---------------------|
+| **Tiling** | **⌃⌥** → layout wheel |
+| **Placement** | **⌃⌥** → placement compass |
+| **Both** | **⌃⌥** → layout wheel · **⌃⌥⇧** → placement compass |
+
+Other built-ins:
+
+- **⌃⌥T** — floating layout selector
+- **⌃⌥O** — stop tiling on the current Space (`tilectl off`; **undo** restores the previous snapshot)
+- Menu bar → Place / Tile native menus (opt-in Rectangle-style snaps in **Settings → Placement**)
+- Settings: themes, shortcuts catalogue, wheel, desks, permissions
 
 ## External hotkeys (skhd / Karabiner)
 
-Until more chords are wired in-app, bind externally:
+Until more chords are wired as recordable bindings, bind externally:
 
 ```bash
 # skhd — example (~/.skhdrc); point TILECTL at your build or app bundle

@@ -15,19 +15,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Mac Studio — native Apple Silicon
           - name: macos-arm64
-            runs-on: [self-hosted, macOS, ARM64]
-          # Intel — prefer macbook-lab (more powerful)
+            runs-on: macos-14
           - name: macos-x86_64
-            runs-on: [self-hosted, macOS, X64, macbook-lab]
+            # Intel image when available; falls back to Apple Silicon under Rosetta otherwise.
+            runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
       - name: Show Swift / arch
         run: |
           uname -m
-          hostname
           swift --version
 
       - name: Build

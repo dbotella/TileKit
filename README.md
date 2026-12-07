@@ -36,9 +36,8 @@ I wanted yabai-class layouts without a SIP-off workflow, and snappy placement wh
 | **⌃⌥** | **Layout wheel** — reorganise the whole desk (BSP, main-pane, grid, …) |
 | **⌃⌥⇧** | **Placement compass** — park *one* window (halves, thirds, quarters, …) |
 | **⌃⌥T** | Floating layout selector |
-| **⌃⌥O** | Stop tiling on this Space |
 
-Also: `tilectl` CLI · `tilekitd` daemon · menu bar · Settings (French / English).
+Also: `tilectl` CLI · `tilekitd` daemon · menu bar · Settings (French / English). Stop tiling on the current Space is available as **⌃⌥O** (same as `tilectl off` — undo restores the previous snapshot).
 
 <p align="center">
   <img src="docs/media/settings.png" alt="Settings — usage profiles Placement / Tiling / Both" width="360" />
@@ -50,46 +49,54 @@ Also: `tilectl` CLI · `tilekitd` daemon · menu bar · Settings (French / Engli
 <p align="center">
   <img src="docs/media/wheel.png" alt="Settings — Wheel & gestures" width="360" />
   &nbsp;
-  <img src="docs/media/appearance.png" alt="Settings — Appearance, language, keyboard chrome" width="360" />
+  <img src="docs/media/shortcuts.png" alt="Settings — Shortcuts catalogue" width="360" />
   <br />
-  <em>Wheels & gestures · Appearance / keyboard</em>
+  <em>Wheels & gestures · Shortcuts catalogue</em>
+</p>
+<p align="center">
+  <img src="docs/media/appearance.png" alt="Settings — Appearance, language, keyboard chrome" width="480" />
+  <br />
+  <em>Appearance / language / keyboard chrome</em>
 </p>
 
-Short motion demos (layout wheel + placement compass) are still on the todo list — static shots first, GIFs next.
+Short motion demos of the **layout wheel** and **placement compass** in action are still missing — that’s the next presentation gap.
 
 ## Install
 
-### Option A — build from source (developers)
+### Option A — download the app (easiest)
+
+Grab **`TileKit-*-macos.app.zip`** from the [latest Release](https://github.com/dbotella/TileKit/releases/latest).
+
+```bash
+# after unzipping, if Gatekeeper quarantines a downloaded copy:
+xattr -cr ~/Downloads/TileKit.app
+open ~/Downloads/TileKit.app
+```
+
+1. Move to `/Applications` or `~/Applications`
+2. Open once (right-click → Open if needed — **not notarized** yet)
+3. Grant **Accessibility** (+ **Input Monitoring** for global hotkeys)
+4. Quit & relaunch so the event tap picks up the trust
+
+### Option B — build a `.app` from source
 
 ```bash
 git clone https://github.com/dbotella/TileKit.git
 cd TileKit
-swift build && swift test
+./scripts/make-app.sh release
+open ~/Applications/TileKit.app
 ```
 
+`make-app.sh` produces a real bundle (ad-hoc signed) so Accessibility sticks to **TileKit**, not Terminal. After every rebuild: Quit & Relaunch.
+
+### Option C — SPM products (developers)
+
 ```bash
+swift build && swift test
 TILECTL="$(swift build --show-bin-path)/tilectl"
 "$TILECTL" doctor
-"$TILECTL" preview bsp
 "$TILECTL" apply grid --once
-"$TILECTL" service start
-"$TILECTL" apply bsp --dynamic
-"$TILECTL" off
 ```
-
-```bash
-swift build --product TileKitApp
-open "$(swift build --show-bin-path)/TileKitApp"
-```
-
-### Option B — download the app (experimental)
-
-Each [GitHub Release](https://github.com/dbotella/TileKit/releases) may include a locally signed `TileKit.app.zip`.
-
-1. Download · unzip · move to `/Applications` (or `~/Applications`)
-2. Open once (right-click → Open if Gatekeeper complains — this build is **not** notarized yet)
-3. Grant **Accessibility** (and **Input Monitoring** for global hotkeys)
-4. Quit & relaunch so the event tap picks up the trust
 
 Needs **macOS 14+**. No SIP changes. No network / telemetry in the engine.
 
@@ -100,7 +107,7 @@ Needs **macOS 14+**. No SIP changes. No network / telemetry in the engine.
 | `tilekitd` | Daemon for dynamic tiling |
 | `TileKitApp` | Menu bar app |
 
-**Status:** `0.27.14` — **360** automated tests in the package · CI on Apple Silicon + Intel self-hosted runners · FR·EN UI. Notarization / Homebrew still to come.
+**Status:** `0.27.14` · package tests on GitHub-hosted `macos-14` / `macos-15` · FR·EN UI. Homebrew / notarization still to come.
 
 More CLI detail → [docs/USAGE.md](docs/USAGE.md)
 
@@ -117,17 +124,19 @@ Spare-time software. It works on my machines (Apple Silicon + Intel). Expect gap
 - Shortcut catalogue is mostly read-only
 - Multi-display *remembered* desk recipes aren’t done
 - Scratchpad / URL scheme / subscribe: not implemented
-- Packaging: `.app` zip is early; no App Store / Homebrew yet
+- Packaging: `.app` zip + `make-app.sh` are early; no App Store / Homebrew yet
 - Space membership uses soft-fail SkyLight bridges
 
 ## Inspirations & provenance
 
-Ideas and observable behavior from other tools — **no GPL sources** in this tree. Some BSP / area geometry helpers are an explicit **Swift port** of yabai MIT algorithms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the required copyright text.
+**No GPL code** in this tree (Loop / HotkeyClash inspired UX patterns only — clean-room for those).
+
+The BSP / area / Space helpers under `Sources/TileKit/YabaiCore/` are an explicit **Swift port** of yabai (MIT) algorithms — a derivative work, not a clean-room rewrite. Required copyright text: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 | Project | License | What TileKit took |
 |---------|---------|-------------------|
-| [yabai](https://github.com/koekeishiya/yabai) | MIT | BSP / area geometry port + Spaces mental model — **without** SIP / SA |
-| [Rectangle](https://github.com/rxhanson/Rectangle) | MIT | AX snap metaphors (reimplemented) |
+| [yabai](https://github.com/koekeishiya/yabai) | MIT | **Port** of BSP / area / Space geometry — **without** SIP / scripting addition |
+| [Rectangle](https://github.com/rxhanson/Rectangle) | MIT | AX snap metaphors (reimplemented); notice included |
 | [Loop](https://github.com/MrKai77/Loop) | GPL-3.0 | Hold-to-choose wheel as UX idea only |
 | [AeroSpace](https://github.com/nikitabobko/AeroSpace) | MIT | Proof that serious tiling works with SIP on |
 | [Amethyst](https://github.com/ianyh/Amethyst) | MIT | Keyboard-cycled layouts |

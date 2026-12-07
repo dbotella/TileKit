@@ -2,7 +2,9 @@
 
 TileKit is original work under the [MIT License](LICENSE), © 2026 Didier Botella.
 
-Some geometry and interaction **ideas** come from other MIT projects. Where the public tree includes an **algorithmic port** (not a copy of their UI or daemon), the upstream MIT copyright notice is preserved here as required by those licenses.
+This is **not** a pure clean-room tree. `Sources/TileKit/YabaiCore/` contains an explicit **Swift port** of yabai (MIT) geometry / Space helpers — a derivative work. The upstream MIT copyright notice is included below as required.
+
+Rectangle-inspired AX snap behavior is reimplemented; its MIT notice is included for transparency. Loop / HotkeyClash contributed UX *ideas* only (GPL — no code).
 
 ## yabai
 

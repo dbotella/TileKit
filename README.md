@@ -9,11 +9,23 @@
 **Tiling that feels like a Mac.**  
 Layouts, a hold-to-choose wheel, and Rectangle-style placement — with **SIP left on**, and only on the Spaces you opt in.
 
+This is a **personal project**. I built it because I needed tiling on my Mac without turning SIP off, and I still use it every day. I’m sharing it because I find it cool — not because I claim it is the right way to manage windows, or a product you should switch to.
+
+If it is useful to you, great. If it isn’t, that’s fine too.
+
+> Playfully doing something difficult, whether useful or not, that is hacking.
+>
+> — [Richard M. Stallman](https://blogs.gnome.org/raywang/2008/12/29/20-great-quotes-from-richard-m-stallman/)
+
+> Most good programmers do programming not because they expect to get paid or get adulation by the public, but because it is fun to program.
+>
+> — [Linus Torvalds](https://www.goodreads.com/author/quotes/92867.Linus_Torvalds)
+
+I wanted yabai-class layouts without a SIP-off workflow, and snappy placement when I just need a window in a zone — without those two fighting each other.
+
 <p align="center">
   <img src="docs/media/selector.png" alt="TileKit layout selector — pick a layout for the current Space" width="780" />
 </p>
-
-A **personal** Swift 6 toolkit I built for my own desk and still use every day. Shared because it’s fun — not because it’s “the” window manager.
 
 | Hold | What you get |
 |------|----------------|
@@ -34,23 +46,6 @@ Also: `tilectl` CLI · `tilekitd` daemon · menu bar · Settings (French / Engli
   &nbsp;
   <img src="docs/media/appearance.png" alt="Settings — Appearance & keyboard" width="340" />
 </p>
-
-<details>
-<summary><strong>Why I made it</strong></summary>
-
-<br>
-
-I wanted yabai-class layouts without a SIP-off workflow, and snappy placement when I just need a window in a zone — without those two fighting each other.
-
-> Playfully doing something difficult, whether useful or not, that is hacking.
->
-> — [Richard M. Stallman](https://blogs.gnome.org/raywang/2008/12/29/20-great-quotes-from-richard-m-stallman/)
-
-> Most good programmers do programming not because they expect to get paid or get adulation by the public, but because it is fun to program.
->
-> — [Linus Torvalds](https://www.goodreads.com/author/quotes/92867.Linus_Torvalds)
-
-</details>
 
 ## Try it
 

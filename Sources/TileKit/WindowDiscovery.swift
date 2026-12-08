@@ -59,7 +59,8 @@ public enum WindowDiscovery {
                 layer: layer,
                 isOnscreen: isOnscreen,
                 frame: frame,
-                onCurrentSpace: onCurrent
+                onCurrentSpace: onCurrent,
+                ignoredOwnerNames: IgnoredAppsStore.ignoredOwnerNames()
             )
 
             windows.append(

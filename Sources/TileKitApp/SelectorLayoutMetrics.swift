@@ -8,17 +8,28 @@ enum SelectorLayoutMetrics {
     static let panelMaxHeight: CGFloat = 920
     static let panelHeightRatio: CGFloat = 0.85
 
-    /// Stable category → layouts (all 20, never filtered by Suggested).
-    static func layouts(in category: LayoutCategory) -> [LayoutKind] {
-        LayoutKind.allCases.filter { $0.category == category }
+    /// Category → layouts for the selector. Main stack puts the preferred edge first.
+    static func layouts(in category: LayoutCategory, preferredEdge: LayoutEdge = .left) -> [LayoutKind] {
+        switch category {
+        case .main:
+            return MainSideCatalog.selectorMainStackKinds(edge: preferredEdge)
+        case .split:
+            return [.columns, .rows, .thirds]
+        case .grid:
+            return [.grid, .quarters]
+        case .topology, .focus, .free:
+            return LayoutKind.allCases.filter {
+                $0.category == category && $0.appearsInSelectorCatalog
+            }
+        }
     }
 
     /// Grid cells in visual order: category blocks, each laid out in `gridColumnCount` columns.
-    static func gridCells() -> [FocusCell] {
+    static func gridCells(preferredEdge: LayoutEdge = .left) -> [FocusCell] {
         var cells: [FocusCell] = []
         var rowBase = 0
         for category in LayoutCategory.allCases {
-            let items = layouts(in: category)
+            let items = layouts(in: category, preferredEdge: preferredEdge)
             guard !items.isEmpty else { continue }
             for (index, kind) in items.enumerated() {
                 cells.append(

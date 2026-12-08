@@ -37,9 +37,9 @@ struct ShortcutsReferenceView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Raccourcis TileKit")
+            Text(L10n.t(.shortcutsReferenceTitle))
                 .font(compact ? .title3.weight(.semibold) : .title2.weight(.semibold))
-            Text("Clavier détecté : \(chrome.homeRow) · les touches de la roue suivent ton layout")
+            Text(L10n.t(.shortcutsReferenceSubtitle, chrome.homeRow))
                 .font(.caption)
                 .foregroundStyle(TileKitTheme.textSecondary)
         }

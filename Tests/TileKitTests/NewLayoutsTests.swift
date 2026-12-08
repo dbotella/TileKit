@@ -67,9 +67,12 @@ struct NewLayoutsTests {
 
     @Test("registry lists every new layout")
     func registryCoverage() {
-        for id in ["thirds", "two-thirds-left", "two-thirds-right", "quarters", "sidebar-left", "sidebar-right", "top-banner"] {
+        for id in [
+            "thirds", "two-thirds-left", "two-thirds-right", "half-left", "half-right",
+            "quarters", "sidebar-left", "sidebar-right", "top-banner",
+        ] {
             #expect(LayoutRegistry.kind(id: id) != nil)
         }
-        #expect(LayoutKind.allCases.count >= 20)
+        #expect(LayoutKind.allCases.count >= 22)
     }
 }

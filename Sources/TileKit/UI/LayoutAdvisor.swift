@@ -21,19 +21,27 @@ public struct AdvisorContext: Equatable, Sendable {
     public var minimumSizes: [LayoutSize]
     public var activeKind: LayoutKind?
     public var config: LayoutConfig
+    /// When set, suggestion candidates keep only this main edge (+ non-main structures).
+    public var preferredMainEdge: LayoutEdge?
+    /// Owner name for suggestion labels (`MenuLayoutLabeling`).
+    public var mainOwnerName: String?
 
     public init(
         windowCount: Int,
         workArea: LayoutRect,
         minimumSizes: [LayoutSize] = [],
         activeKind: LayoutKind? = nil,
-        config: LayoutConfig = LayoutConfig(gap: 8, padding: .zero, mainRatio: 0.6)
+        config: LayoutConfig = LayoutConfig(gap: 8, padding: .zero, mainRatio: 0.6),
+        preferredMainEdge: LayoutEdge? = nil,
+        mainOwnerName: String? = nil
     ) {
         self.windowCount = max(0, windowCount)
         self.workArea = workArea
         self.minimumSizes = minimumSizes
         self.activeKind = activeKind
         self.config = config
+        self.preferredMainEdge = preferredMainEdge
+        self.mainOwnerName = mainOwnerName
     }
 
     public var aspectRatio: Double {
@@ -120,12 +128,21 @@ public enum LayoutAdvisor {
         let minH = context.maxMinimumHeight
 
         var compatible = true
+        let minimumWindows = LayoutReferenceMenuModel.minimumWindowCount(for: kind)
+        if LayoutRegistry.descriptor(for: kind).mutatesWindows,
+           context.windowCount > 0,
+           context.windowCount < minimumWindows
+        {
+            compatible = false
+            reasons.append(L10n.t(.menuRefNeedsWindows, minimumWindows))
+            score = min(score, 15)
+        }
         if LayoutRegistry.descriptor(for: kind).mutatesWindows, context.windowCount > 0 {
             if geometry.smallestWidth + 0.5 < minW || geometry.smallestHeight + 0.5 < minH {
                 compatible = false
                 reasons.append("Cells would fall below the window minimum size")
                 score = min(score, 20)
-            } else if minW > 0 || minH > 0 {
+            } else if compatible, minW > 0 || minH > 0 {
                 reasons.append("Cells fit the open windows")
                 score = min(100, score + 4)
             }
@@ -135,7 +152,8 @@ public enum LayoutAdvisor {
         switch context.orientation {
         case .landscape, .square:
             switch kind {
-            case .columns, .thirds, .twoThirdsLeft, .twoThirdsRight, .sidebarLeft, .sidebarRight, .mainLeft, .mainRight, .centerMain:
+            case .columns, .thirds, .halfLeft, .halfRight, .twoThirdsLeft, .twoThirdsRight,
+                 .sidebarLeft, .sidebarRight, .mainLeft, .mainRight, .centerMain:
                 score = min(100, score + (context.isUltrawide ? 12 : 4))
                 reasons.append(context.isUltrawide ? "Suited to a wide screen" : "Suited to a landscape desk")
             case .rows, .mainTop, .mainBottom, .topBanner:
@@ -162,11 +180,12 @@ public enum LayoutAdvisor {
                 kind == .thirds
                 || kind == .centerMain
                 || (kind == .columns && context.windowCount >= 3)
-                || (kind == .quarters && context.windowCount >= 4)
+                || ((kind == .quarters || kind == .quartersRight) && context.windowCount >= 4)
             if crampedVertical {
                 score = max(0, score - 14)
                 reasons.append("Too many vertical strips for this narrow desk")
-            } else if kind == .mainLeft || kind == .mainRight || kind == .twoThirdsLeft || kind == .twoThirdsRight
+            } else if kind == .mainLeft || kind == .mainRight || kind == .halfLeft || kind == .halfRight
+                || kind == .twoThirdsLeft || kind == .twoThirdsRight
                 || kind == .bsp || kind == .sidebarLeft || kind == .sidebarRight
             {
                 score = min(100, score + 6)
@@ -222,12 +241,13 @@ public enum LayoutAdvisor {
             return n == 0 ? "Nothing to tile on this Space" : "Leaves windows unmanaged"
         case .monocle, .stack:
             return n == 1 ? "Ideal for a single window" : "Better when only one window is open"
-        case .columns, .rows, .mainLeft, .mainRight, .mainTop, .mainBottom, .twoThirdsLeft, .twoThirdsRight:
+        case .columns, .rows, .halfLeft, .halfRight, .mainLeft, .mainRight, .mainTop, .mainBottom,
+             .twoThirdsLeft, .twoThirdsRight:
             return n == 2 ? "Ideal for two windows side by side" : "Works well with a few open windows"
         case .thirds:
             return n == 3 ? "Ideal for three equal columns" : "Built around three columns"
-        case .quarters, .grid:
-            return n >= 4 ? "Ideal for four or more windows" : "Better with more open windows"
+        case .quarters, .quartersRight, .grid:
+            return n >= 4 ? "Ideal for a 2×2 (or denser) grid" : "Needs at least four windows"
         case .bsp:
             return n >= 3 ? "Ideal for several windows on a large desk" : "Grows with each new window"
         default:
@@ -238,10 +258,13 @@ public enum LayoutAdvisor {
     /// Candidate intents the advisor considers (wheel center + Suggested 1–3).
     public static func candidateIntents(config: LayoutConfig) -> [LayoutIntent] {
         let ratio = config.mainRatio
+        // Prefer explicit ½ / ⅔ presets in suggestions; session ratio (often ⅗) stays on R / wheel.
         return [
+            .main(edge: .left, ratio: 0.5),
             .main(edge: .left, ratio: 2.0 / 3.0),
-            .main(edge: .left, ratio: ratio),
+            .main(edge: .right, ratio: 0.5),
             .main(edge: .right, ratio: 2.0 / 3.0),
+            .main(edge: .left, ratio: ratio),
             .main(edge: .right, ratio: ratio),
             .main(edge: .top, ratio: ratio),
             .main(edge: .bottom, ratio: ratio),
@@ -262,6 +285,14 @@ public enum LayoutAdvisor {
         ]
     }
 
+    /// Candidates filtered to the preferred main edge (menu / suggestions).
+    public static func candidateIntents(
+        config: LayoutConfig,
+        preferredEdge: LayoutEdge
+    ) -> [LayoutIntent] {
+        MainSideCatalog.filterMainIntents(candidateIntents(config: config), edge: preferredEdge)
+    }
+
     public static func suggestedIntents(context: AdvisorContext, limit: Int = 3) -> [LayoutIntentSuggestion] {
         if context.windowCount == 0 {
             let intent = LayoutIntent.free(.unmanaged)
@@ -276,8 +307,13 @@ public enum LayoutAdvisor {
             ]
         }
 
+        let preferredEdge = context.preferredMainEdge
+            let candidates = preferredEdge.map {
+                candidateIntents(config: context.config, preferredEdge: $0)
+            } ?? candidateIntents(config: context.config)
+
         var bestByKind: [LayoutKind: LayoutIntentSuggestion] = [:]
-        for intent in candidateIntents(config: context.config) {
+        for intent in candidates {
             let kind = intent.resolveAlias(config: context.config)
             let evaluation = evaluate(kind: kind, context: context)
             guard evaluation.isCompatible,
@@ -287,7 +323,11 @@ public enum LayoutAdvisor {
                 intent: intent,
                 kind: kind,
                 score: evaluation.score,
-                label: intent.displayLabel,
+                label: MenuLayoutLabeling.label(
+                    intent: intent,
+                    mainOwnerName: context.mainOwnerName,
+                    fallbackRatio: context.config.mainRatio
+                ),
                 isCompatible: evaluation.isCompatible
             )
             if let existing = bestByKind[kind] {
@@ -380,7 +420,7 @@ public enum LayoutAdvisor {
             case 4, 5, 6: return 82
             default: return max(35, 70 - (n - 6) * 5)
             }
-        case .twoThirdsLeft, .twoThirdsRight:
+        case .twoThirdsLeft, .twoThirdsRight, .halfLeft, .halfRight:
             switch n {
             case 0: return 0
             case 1: return 45
@@ -388,11 +428,9 @@ public enum LayoutAdvisor {
             case 3, 4: return 84
             default: return max(30, 65 - (n - 4) * 6)
             }
-        case .quarters:
+        case .quarters, .quartersRight:
             switch n {
-            case 0, 1: return 15
-            case 2: return 70
-            case 3: return 78
+            case 0, 1, 2, 3: return 10
             case 4: return 95
             default: return min(92, 80 + (n - 4))
             }

@@ -8,7 +8,10 @@ struct TileKitAppMain: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        MenuBarExtra {
+        MenuBarExtra(isInserted: Binding(
+            get: { model.menuBarIconVisible },
+            set: { model.setMenuBarIconVisible($0) }
+        )) {
             MenuBarRoot(model: model)
         } label: {
             Label {
@@ -67,9 +70,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppSession.model.refreshCarbonBindingStatuses()
         }
         InputInterceptionController.shared.attach(model: AppSession.model)
-        // Event tap always on (snaps + optional wheels). Arming gated by hold settings.
-        if !AppSession.model.inputInterceptionSuspended {
+        // Event tap always on (snaps + optional wheels). Arming gated by hold settings + master enable.
+        if !AppSession.model.inputInterceptionSuspended, AppSession.model.masterEnabled {
             LayoutWheelController.shared.startMonitor()
+            AppSession.model.refreshHotkeyStatusChip()
+        } else if !AppSession.model.masterEnabled {
+            HotkeyMonitor.shared.stop()
             AppSession.model.refreshHotkeyStatusChip()
         } else {
             AppSession.model.hotkeyStatus = "suspendu"
@@ -95,32 +101,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LayoutWheelController.shared.stopMonitor()
         GreenButtonInterceptor.shared.stop()
     }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // Recovery when the menu-bar icon was hidden (LockIME / Loop pattern).
+        if !AppSession.model.menuBarIconVisible {
+            AppSession.model.setMenuBarIconVisible(true)
+        }
+        return true
+    }
 }
 
 struct MenuBarRoot: View {
     @Bindable var model: AppModel
     @Environment(\.openSettings) private var openSettings
+    @State private var confirmStopPaving = false
 
     /// Text multiplier (⌘+ / ⌘−). Fonts and width scale; no `scaleEffect` (blurry, clipped).
     private var s: Double { model.panelTextScale }
     private let baseWidth: CGFloat = 360
     private let visibleDeskLimit = 4
 
-    /// Up to 3 suggestions; when managed, keep the active layout so it can show a checkmark.
-    private var paveSuggestions: [LayoutKind] {
-        var kinds = Array(model.suggestedKinds.prefix(3))
-        if case .managed(let active, _) = model.deskChrome {
-            if let idx = kinds.firstIndex(of: active) {
-                if idx != 0 {
-                    kinds.remove(at: idx)
-                    kinds.insert(active, at: 0)
-                }
-            } else {
-                kinds.insert(active, at: 0)
-                kinds = Array(kinds.prefix(3))
-            }
-        }
-        return kinds
+    private var presentation: MenuPresentation {
+        model.menuPresentation()
     }
 
     private var hasDeskRecipes: Bool {
@@ -128,35 +130,13 @@ struct MenuBarRoot: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
-            if showsAbnormalBanner {
-                abnormalBanner
+        let menu = presentation
+        return Group {
+            if !model.accessibilityTrusted {
+                unauthorizedMenu
+            } else {
+                normalMenu(menu)
             }
-            if model.showVerdictHeader {
-                verdictHeader
-                mainWindowSection
-            }
-            if model.isBusy {
-                HStack(spacing: TileKitTheme.spaceS) {
-                    ProgressView().controlSize(.small)
-                    Text(L10n.t(.menuBusy))
-                        .font(TileKitTheme.captionFont(s))
-                        .foregroundStyle(TileKitTheme.textSecondary)
-                }
-            }
-            if model.showChangeSuggestions {
-                paveSection
-            }
-            if model.placeMenuStyle != .hidden {
-                placeWindowMenu
-            }
-            if model.showDesksSection, hasDeskRecipes {
-                desksSection
-            }
-            Rectangle()
-                .fill(TileKitTheme.border)
-                .frame(height: 1)
-            footerLinks
         }
         .padding(14)
         .frame(width: baseWidth * CGFloat(s))
@@ -164,13 +144,15 @@ struct MenuBarRoot: View {
         .focusable(false)
         .onAppear {
             SelectorPanelController.shared.attach(model: model)
-            model.capturePlacementTarget()
             model.prepareSelectorPresentation()
+            model.syncPlacementTargetToCurrentWindow()
             model.reloadDeskRecipes()
             model.refreshSecureInput()
             model.refreshCarbonBindingStatuses()
             model.refreshHotkeyStatusChip()
+            model.reloadMenuBarIcon()
         }
+        .id(model.ignoredAppsEpoch)
         .sheet(isPresented: $model.showDiscoverySheet) {
             ShortcutsSheet(model: model)
         }
@@ -225,21 +207,89 @@ struct MenuBarRoot: View {
             return .handled
         }
         .onKeyPress(keys: [.init("1"), .init("2"), .init("3")]) { press in
-            guard model.showChangeSuggestions,
+            let rows = presentation.paving.suggestions
+            guard model.accessibilityTrusted,
+                  model.showChangeSuggestions,
                   let ch = press.characters.first,
                   let rank = Int(String(ch)),
-                  paveSuggestions.indices.contains(rank - 1)
+                  rows.indices.contains(rank - 1)
             else { return .ignored }
-            applySuggestion(paveSuggestions[rank - 1])
+            applySuggestion(rows[rank - 1].kind)
             return .handled
+        }
+    }
+
+    /// Rectangle-style unauthorized surface: authorize first, then Settings / Quit.
+    private var unauthorizedMenu: some View {
+        VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
+            TileKitErrorBanner(message: L10n.t(.menuBannerAccessibility)) {
+                HStack(spacing: TileKitTheme.spaceS) {
+                    Button(L10n.t(.menuAuthorizeOnly)) { model.openAccessibilitySettings() }
+                    Button(L10n.t(.menuActionRelaunch)) { model.relaunchForAccessibility() }
+                }
+                .controlSize(.small)
+            }
+            Rectangle()
+                .fill(TileKitTheme.border)
+                .frame(height: 1)
+            Button {
+                NSApp.activate()
+                openSettings()
+            } label: {
+                footerRow(title: L10n.t(.menuSettings), shortcut: "⌘,")
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(",", modifiers: .command)
+            Button {
+                model.stopDaemon()
+                NSApp.terminate(nil)
+            } label: {
+                footerRow(title: L10n.t(.menuQuit), shortcut: "⌘Q")
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("q", modifiers: .command)
+        }
+    }
+
+    private func normalMenu(_ menu: MenuPresentation) -> some View {
+        VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
+            if showsAbnormalBanner {
+                abnormalBanner
+            }
+            if model.showVerdictHeader {
+                deskContextHeader(menu)
+                currentWindowRow(menu)
+            }
+            if model.isBusy {
+                HStack(spacing: TileKitTheme.spaceS) {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.t(.menuBusy))
+                        .font(TileKitTheme.captionFont(s))
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                }
+            }
+            if model.masterEnabled {
+                if model.showChangeSuggestions {
+                    pavingSection(menu)
+                }
+                if menu.placement.available || model.placeMenuStyle != .hidden {
+                    placementSection(menu)
+                }
+                if model.showDesksSection, hasDeskRecipes {
+                    desksSection
+                }
+            }
+            Rectangle()
+                .fill(TileKitTheme.border)
+                .frame(height: 1)
+            footerLinks
         }
     }
 
     // MARK: - Abnormal states only (normal state shows nothing)
 
     private var showsAbnormalBanner: Bool {
-        !model.accessibilityTrusted
-            || (!model.daemonRunning && model.daemonWantedByUsage)
+        (!model.daemonRunning && model.daemonWantedByUsage)
             || model.deskChrome == .unavailable
             || !model.lastError.isEmpty
             || model.inputInterceptionSuspended
@@ -249,15 +299,7 @@ struct MenuBarRoot: View {
 
     @ViewBuilder
     private var abnormalBanner: some View {
-        if !model.accessibilityTrusted {
-            TileKitErrorBanner(message: L10n.t(.menuBannerAccessibility)) {
-                HStack(spacing: TileKitTheme.spaceS) {
-                    Button(L10n.t(.menuActionOpenSettings)) { model.openAccessibilitySettings() }
-                    Button(L10n.t(.menuActionRelaunch)) { model.relaunchForAccessibility() }
-                }
-                .controlSize(.small)
-            }
-        } else if !model.daemonRunning, model.daemonWantedByUsage {
+        if !model.daemonRunning, model.daemonWantedByUsage {
             TileKitErrorBanner(message: L10n.t(.menuBannerDaemonStopped)) {
                 Button(L10n.t(.menuActionStart)) { model.ensureDaemon() }
                     .controlSize(.small)
@@ -284,9 +326,9 @@ struct MenuBarRoot: View {
         }
     }
 
-    // MARK: - Verdict
+    // MARK: - Desk + current window
 
-    private var verdictHeader: some View {
+    private func deskContextHeader(_ menu: MenuPresentation) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(nsImage: model.menuBarIcon)
                 .renderingMode(.template)
@@ -295,25 +337,115 @@ struct MenuBarRoot: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: TileKitTheme.spaceS) {
-                    Text(verdictTitle)
+                    Text(menu.desk.headline.capitalizedSentence)
                         .font(TileKitTheme.sectionFont(s))
                         .foregroundStyle(TileKitTheme.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 4)
-                    headerActions
+                    headerActions(canPause: menu.desk.canPause)
                 }
-                Text(verdictSubtitle)
-                    .font(TileKitTheme.captionFont(s))
-                    .foregroundStyle(TileKitTheme.textSecondary)
-                    .lineLimit(1)
+                // Untiled already puts the window count in the headline.
+                if menu.desk.isManaged {
+                    Text(menu.desk.windowCountLabel)
+                        .font(TileKitTheme.captionFont(s))
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                        .lineLimit(1)
+                }
             }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(menu.desk.headline)
     }
 
-    /// Undo / disable: icon buttons with a real 24 pt hit area, side by side.
-    private var headerActions: some View {
-        HStack(spacing: 2) {
+    private func currentWindowRow(_ menu: MenuPresentation) -> some View {
+        let current = menu.currentWindow
+        let badgeKey: L10nKey = {
+            switch current?.source {
+            case .pin: return .mainSourcePinned
+            case .app: return .mainSourceApp
+            case .frontmost: return .mainSourceFollowed
+            case .zorder, .none: return .mainSourceGuessed
+            }
+        }()
+        let badge = L10n.t(badgeKey)
+        let isGuessed = current?.source == .zorder || current == nil
+        let badgeForeground = isGuessed ? TileKitTheme.warn : TileKitTheme.textSecondary
+        let badgeBackground = isGuessed
+            ? TileKitTheme.warn.opacity(0.16)
+            : TileKitTheme.accent.opacity(0.12)
+        let name = current?.displayName ?? "—"
+
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "macwindow")
+                .font(.system(size: 11 * s, weight: .semibold))
+                .foregroundStyle(TileKitTheme.textSecondary)
+                .frame(width: 14 * s)
+                .accessibilityHidden(true)
+            Text(name)
+                .font(TileKitTheme.bodyFont(s).weight(.medium))
+                .foregroundStyle(TileKitTheme.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Text(badge)
+                .font(TileKitTheme.captionFont(s).weight(.semibold))
+                .foregroundStyle(badgeForeground)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(badgeBackground, in: Capsule())
+                .accessibilityLabel(badge)
+            Spacer(minLength: 6)
+            Menu {
+                ForEach(menu.candidates, id: \.id) { candidate in
+                    let selected = candidate.id == current?.id
+                    Button {
+                        model.pinWindowAsMain(id: candidate.id)
+                    } label: {
+                        HStack {
+                            Text(candidateMenuLabel(candidate))
+                            if selected {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+                if let owner = current?.ownerName, !owner.isEmpty {
+                    Divider()
+                    let ignored = IgnoredAppsStore.isIgnored(owner)
+                    Button {
+                        model.setCurrentWindowIgnored(!ignored)
+                    } label: {
+                        HStack {
+                            Text(L10n.t(.menuNeverTileNamed, owner))
+                            if ignored {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                }
+                if current?.source == .pin || model.mainApp != nil {
+                    Divider()
+                    Button(L10n.t(.mainUnpin), role: .destructive) {
+                        model.clearMainPreference()
+                    }
+                }
+            } label: {
+                trailingChevronRow(L10n.t(.mainChange), indented: false)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .disabled(menu.candidates.isEmpty)
+            .help(L10n.t(.mainPinHint))
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(name), \(badge)")
+    }
+
+    private func headerActions(canPause: Bool) -> some View {
+        _ = canPause // Space pause lives under TILING → Arrêter le pavage; header controls master enable.
+        let masterOn = model.masterEnabled
+        return HStack(spacing: 2) {
             headerIconButton(
                 symbol: "arrow.uturn.backward",
                 help: model.canUndo ? L10n.t(.menuUndoHelp, model.undoLabel) : L10n.t(.menuUndoNothing),
@@ -323,12 +455,12 @@ struct MenuBarRoot: View {
                 model.undoLastLayout()
             }
             headerIconButton(
-                symbol: "pause.circle",
-                help: L10n.t(.menuPauseHelp),
-                accessibility: L10n.t(.menuPause),
-                enabled: !model.isBusy && isManaged
+                symbol: masterOn ? "pause.circle" : "play.circle",
+                help: masterOn ? L10n.t(.menuMasterPauseHelp) : L10n.t(.menuMasterResumeHelp),
+                accessibility: masterOn ? L10n.t(.menuPause) : L10n.t(.menuEnableTileKit),
+                enabled: !model.isBusy
             ) {
-                model.off(all: false)
+                model.setMasterEnabled(!masterOn)
             }
         }
     }
@@ -353,96 +485,6 @@ struct MenuBarRoot: View {
         .accessibilityLabel(accessibility)
     }
 
-    private var isManaged: Bool {
-        if case .managed = model.deskChrome { return true }
-        return false
-    }
-
-    private var verdictTitle: String {
-        switch model.deskChrome {
-        case .managed(let kind, _):
-            return "\(model.deskTitle) · \(model.intentLabel(for: kind).capitalizedSentence)"
-        case .unmanaged:
-            return "\(model.deskTitle) · \(L10n.t(.menuUnmanaged))"
-        case .daemonStopped:
-            return "\(model.deskTitle) · \(L10n.t(.daemonStopped))"
-        case .unavailable:
-            return "\(model.deskTitle) · \(L10n.t(.spacesUnavailable))"
-        }
-    }
-
-    private var verdictSubtitle: String {
-        UserFacingCopy.windowCount(model.previewWindowCount)
-    }
-
-    // MARK: - Main window (diagnostic + pin)
-
-    private var mainWindowSection: some View {
-        let status = model.mainWindowStatus
-        let labelKey: L10nKey = status.isManaged ? .mainMenuLabel : .mainWouldBeLabel
-        let window = status.window
-        let titleBit = MainWindowService.truncatedTitle(window?.title).map { " — « \($0) »" } ?? ""
-        let name = window.map { "\($0.ownerName)\(titleBit)" } ?? "—"
-        let badge = L10n.t(status.sourceBadgeKey)
-        let badgeForeground = status.isGuessed ? TileKitTheme.warn : TileKitTheme.textSecondary
-        let badgeBackground = status.isGuessed
-            ? TileKitTheme.warn.opacity(0.16)
-            : TileKitTheme.accent.opacity(0.12)
-
-        return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(L10n.t(labelKey))
-                    .font(TileKitTheme.captionFont(s).weight(.semibold))
-                    .foregroundStyle(TileKitTheme.textSecondary)
-                    .frame(width: 92 * s, alignment: .leading)
-                Text(name)
-                    .font(TileKitTheme.bodyFont(s))
-                    .foregroundStyle(TileKitTheme.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 6)
-                Text(badge)
-                    .font(TileKitTheme.captionFont(s).weight(.semibold))
-                    .foregroundStyle(badgeForeground)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(badgeBackground, in: Capsule())
-                    .accessibilityLabel(badge)
-            }
-
-            Menu {
-                ForEach(status.candidates, id: \.id) { candidate in
-                    let selected = candidate.id == window?.id
-                    Button {
-                        model.pinWindowAsMain(id: candidate.id)
-                    } label: {
-                        HStack {
-                            Text(candidateMenuLabel(candidate))
-                            if selected {
-                                Image(systemName: "checkmark")
-                            }
-                        }
-                    }
-                }
-                if status.resolved.source == .pin || model.mainApp != nil {
-                    Divider()
-                    Button(L10n.t(.mainUnpin), role: .destructive) {
-                        model.clearMainPreference()
-                    }
-                }
-            } label: {
-                trailingChevronRow(L10n.t(.mainChange), indented: true)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize(horizontal: false, vertical: true)
-            .disabled(status.candidates.isEmpty)
-            .help(L10n.t(.mainPinHint))
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(L10n.t(labelKey)) \(name), \(badge)")
-    }
-
     private func candidateMenuLabel(_ window: WindowInfo) -> String {
         if let title = MainWindowService.truncatedTitle(window.title, limit: 36) {
             return "\(window.ownerName) — \(title)"
@@ -450,7 +492,7 @@ struct MenuBarRoot: View {
         return window.ownerName
     }
 
-    // MARK: - Pave / change layout
+    // MARK: - Paving
 
     private func sectionLabel(_ key: L10nKey) -> some View {
         Text(L10n.t(key).uppercased())
@@ -459,62 +501,112 @@ struct MenuBarRoot: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private var paveSection: some View {
-        let sectionKey: L10nKey = isManaged ? .menuChangeLayout : .menuPaveDesk
-        let activeKind: LayoutKind? = {
-            if case .managed(let kind, _) = model.deskChrome { return kind }
-            return nil
-        }()
-        return VStack(alignment: .leading, spacing: 6) {
-            sectionLabel(sectionKey)
+    private func sectionLabelText(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(TileKitTheme.captionFont(s).weight(.bold))
+            .foregroundStyle(TileKitTheme.textSecondary)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func pavingSection(_ menu: MenuPresentation) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionLabel(.menuPavingSection)
 
             if model.previewWindowCount == 0 {
                 Text(L10n.t(.menuNoWindows))
                     .font(TileKitTheme.bodyFont(s))
                     .foregroundStyle(TileKitTheme.textSecondary)
-            } else if paveSuggestions.isEmpty {
-                Text(L10n.t(.menuNoOtherLayout))
-                    .font(TileKitTheme.bodyFont(s))
-                    .foregroundStyle(TileKitTheme.textSecondary)
             } else {
-                ForEach(Array(paveSuggestions.enumerated()), id: \.element) { index, kind in
-                    paveRow(
-                        kind: kind,
-                        rank: index + 1,
-                        isCurrent: activeKind == kind
-                    )
+                if let current = menu.paving.current {
+                    pavingCurrentRow(current)
+                } else if let untiled = menu.paving.untiledLabel {
+                    Text(untiled)
+                        .font(TileKitTheme.bodyFont(s))
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                }
+
+                if menu.paving.suggestions.isEmpty, menu.paving.current == nil {
+                    Text(L10n.t(.menuNoOtherLayout))
+                        .font(TileKitTheme.bodyFont(s))
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                } else {
+                    ForEach(menu.paving.suggestions, id: \.kind) { row in
+                        pavingSuggestionRow(row)
+                    }
                 }
             }
 
-            Button {
-                SelectorPanelController.shared.show()
-            } label: {
-                footerRow(title: L10n.t(.menuOtherLayouts), shortcut: "⌃⌥T")
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(L10n.t(.menuOtherLayouts))
+            otherLayoutsMenu(menu)
 
-            if isManaged {
-                Button {
-                    model.off(all: false)
-                } label: {
-                    footerRow(title: L10n.t(.menuStopPaving), shortcut: "⌃⌥O")
+            if menu.paving.showStop {
+                if confirmStopPaving {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(L10n.t(.menuStopPavingConfirm))
+                            .font(TileKitTheme.captionFont(s))
+                            .foregroundStyle(TileKitTheme.textSecondary)
+                        HStack(spacing: TileKitTheme.spaceS) {
+                            Button(L10n.t(.menuStopPavingConfirmAction), role: .destructive) {
+                                model.off(all: false)
+                                confirmStopPaving = false
+                            }
+                            .controlSize(.small)
+                            Button(L10n.t(.menuStopPavingCancel)) {
+                                confirmStopPaving = false
+                            }
+                            .controlSize(.small)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                } else {
+                    Button {
+                        confirmStopPaving = true
+                    } label: {
+                        footerRow(title: L10n.t(.menuStopPaving), shortcut: "⌃⌥O")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.t(.menuStopPaving))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.t(.menuStopPaving))
             }
         }
     }
 
-    private func paveRow(kind: LayoutKind, rank: Int, isCurrent: Bool) -> some View {
-        let label = model.menuLayoutLabel(for: kind).capitalizedSentence
+    private func pavingCurrentRow(_ row: MenuPresentation.PavingRow) -> some View {
         let glyph = LayoutMenuIcon.image(
-            for: kind,
+            for: row.kind,
             windowCount: max(1, model.previewWindowCount),
             mainRatio: model.ratio
         )
+        return HStack(spacing: 10) {
+            Image(systemName: "checkmark")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(TileKitTheme.ok)
+                .frame(width: 22 * s)
+                .accessibilityHidden(true)
+            Image(nsImage: glyph)
+                .renderingMode(.template)
+                .foregroundStyle(TileKitTheme.textPrimary)
+                .frame(width: 22 * s, height: 14 * s)
+                .accessibilityHidden(true)
+            Text(row.label)
+                .font(TileKitTheme.bodyFont(s).weight(.medium))
+                .foregroundStyle(TileKitTheme.textPrimary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 3)
+        .accessibilityLabel(row.label)
+        .accessibilityAddTraits(.isSelected)
+    }
+
+    private func pavingSuggestionRow(_ row: MenuPresentation.PavingRow) -> some View {
+        let glyph = LayoutMenuIcon.image(
+            for: row.kind,
+            windowCount: max(1, model.previewWindowCount),
+            mainRatio: model.ratio
+        )
+        let rank = row.rank ?? 0
         return Button {
-            applySuggestion(kind)
+            applySuggestion(row.kind)
         } label: {
             HStack(spacing: 10) {
                 Image(nsImage: glyph)
@@ -522,79 +614,240 @@ struct MenuBarRoot: View {
                     .foregroundStyle(TileKitTheme.textPrimary)
                     .frame(width: 22 * s, height: 14 * s)
                     .accessibilityHidden(true)
-                Text(label)
+                Text(row.label)
                     .font(TileKitTheme.bodyFont(s).weight(.medium))
                     .foregroundStyle(TileKitTheme.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                if isCurrent {
-                    Image(systemName: "checkmark")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(TileKitTheme.ok)
-                        .accessibilityLabel(L10n.t(.menuChangeLayout))
+                if rank > 0 {
+                    Text("\(rank)")
+                        .font(TileKitTheme.monoFont(s))
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                        .accessibilityHidden(true)
                 }
-                Text("\(rank)")
-                    .font(TileKitTheme.monoFont(s))
-                    .foregroundStyle(TileKitTheme.textSecondary)
-                    .accessibilityHidden(true)
             }
             .padding(.vertical, 3)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(L10n.t(.menuKeyHelp, rank))
-        .accessibilityLabel("\(label), \(L10n.t(.menuKeyHelp, rank))")
-        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+        .help(rank > 0 ? L10n.t(.menuKeyHelp, rank) : row.label)
+        .accessibilityLabel(rank > 0 ? "\(row.label), \(L10n.t(.menuKeyHelp, rank))" : row.label)
     }
 
-    // MARK: - Place window (Rectangle-style)
+    // MARK: - Placement
 
-    private var placeWindowMenu: some View {
-        let groups = PlacementMenuModel.placeWindowGroups
-        let targetName = model.placementTargetOwnerName
-        let title = targetName.map { L10n.t(.menuPlaceNamed, $0) } ?? L10n.t(.menuNoActiveWindow)
+    private func placementSection(_ menu: MenuPresentation) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionLabelText(menu.placement.sectionTitle)
+            Text(L10n.t(.menuPlacementCycleHint))
+                .font(TileKitTheme.captionFont(s))
+                .foregroundStyle(TileKitTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(L10n.t(.menuPlacementCycleHint))
+
+            if !menu.placement.available {
+                Text(L10n.t(.menuNoActiveWindow))
+                    .font(TileKitTheme.bodyFont(s))
+                    .foregroundStyle(TileKitTheme.textSecondary)
+            } else {
+                placementCurrentRow(menu.placement)
+
+                ForEach(menu.placement.suggestions, id: \.action) { row in
+                    placementSuggestionRow(row)
+                }
+
+                allPlacementsMenu(enabled: model.placementTargetAvailable)
+            }
+        }
+    }
+
+    private func placementCurrentRow(_ placement: MenuPresentation.Placement) -> some View {
+        HStack(spacing: 10) {
+            if let action = placement.currentAction {
+                Image(nsImage: PlacementMenuIcon.image(for: action))
+                    .renderingMode(.template)
+                    .foregroundStyle(TileKitTheme.textSecondary)
+                    .frame(width: 18 * s, height: 12 * s)
+                    .accessibilityHidden(true)
+            } else {
+                Color.clear.frame(width: 18 * s, height: 12 * s)
+            }
+            Text(placement.currentLabel)
+                .font(TileKitTheme.bodyFont(s))
+                .foregroundStyle(TileKitTheme.textSecondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 3)
+        .accessibilityLabel(placement.currentLabel)
+        .accessibilityAddTraits(.isSelected)
+        .help(L10n.t(.menuPlacementCycleHint))
+    }
+
+    private func placementSuggestionRow(_ row: MenuPresentation.PlacementRow) -> some View {
+        let shortcut = model.referenceShortcutLabel(for: row.action)
+        let armed = model.referenceShortcutArmed(for: row.action)
+        return Button {
+            model.applyPlacementOnce(row.action)
+        } label: {
+            HStack(spacing: 10) {
+                Image(nsImage: PlacementMenuIcon.image(for: row.action))
+                    .renderingMode(.template)
+                    .foregroundStyle(TileKitTheme.textPrimary)
+                    .frame(width: 18 * s, height: 12 * s)
+                    .accessibilityHidden(true)
+                Text(row.label)
+                    .font(TileKitTheme.bodyFont(s).weight(.medium))
+                    .foregroundStyle(TileKitTheme.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                if let shortcut {
+                    Text(shortcut)
+                        .font(TileKitTheme.monoFont(s))
+                        .foregroundStyle(armed ? TileKitTheme.textSecondary : TileKitTheme.textSecondary.opacity(0.45))
+                }
+            }
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!model.placementTargetAvailable)
+        .help(row.action.isHalfCycle ? L10n.t(.menuPlacementCycleHint) : (shortcut.map { "\(row.label) · \($0)" } ?? row.label))
+        .accessibilityLabel(shortcut.map { "\(row.label), \($0)" } ?? row.label)
+    }
+
+    private func otherLayoutsMenu(_ menu: MenuPresentation) -> some View {
+        let windowCount = model.previewWindowCount
+        let activeKind: LayoutKind? = {
+            if case .managed(let kind, _) = model.deskChrome { return kind }
+            return nil
+        }()
+        let owner = menu.currentWindow?.ownerName
+        let sections = LayoutReferenceMenuModel.sections(preferredEdge: model.resolvedMainEdge)
         return Menu {
-            ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-                if group.kind == .thirds {
-                    Menu(L10n.t(.menuThirds)) {
-                        ForEach(group.actions) { action in
-                            placementMenuButton(action)
-                        }
-                    }
-                } else {
-                    ForEach(group.actions) { action in
-                        placementMenuButton(action)
+            ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                Section(L10n.t(section.titleKey)) {
+                    ForEach(section.kinds, id: \.self) { kind in
+                        layoutReferenceButton(
+                            kind: kind,
+                            owner: owner,
+                            windowCount: windowCount,
+                            isCurrent: activeKind == kind
+                        )
                     }
                 }
-                if index < groups.count - 1 {
+                if index < sections.count - 1 {
                     Divider()
                 }
             }
+            if !model.deskRecipes.recipes.isEmpty {
+                Divider()
+                Section(L10n.t(.menuRefDesks)) {
+                    ForEach(model.deskRecipes.recipes.prefix(6)) { recipe in
+                        Button(recipe.name) {
+                            model.recallDeskRecipe(recipe)
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button {
+                SelectorPanelController.shared.show()
+            } label: {
+                referenceFooterLabel(L10n.t(.menuSeeAllLayouts), shortcut: "⌃⌥T", armed: true)
+            }
+            .keyboardShortcut("t", modifiers: [.control, .option])
         } label: {
-            trailingChevronRow(title, indented: false)
+            trailingChevronRow(L10n.t(.menuOtherLayoutsSubmenu), indented: false)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .disabled(!model.placementTargetAvailable || targetName == nil)
-        .fixedSize(horizontal: false, vertical: true)
-        .help(targetName == nil ? L10n.t(.menuNoActiveWindow) : title)
-        .accessibilityLabel(title)
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityLabel(L10n.t(.menuOtherLayoutsSubmenu))
     }
 
-    private func placementMenuButton(_ action: PlacementAction) -> some View {
+    private func layoutReferenceButton(
+        kind: LayoutKind,
+        owner: String?,
+        windowCount: Int,
+        isCurrent: Bool
+    ) -> some View {
+        _ = owner // labels already resolve the current main via AppModel.menuLayoutLabel
+        let enabled = LayoutReferenceMenuModel.isEnabled(kind, windowCount: windowCount)
+        let label = model.menuLayoutLabel(for: kind).capitalizedSentence
+        let reason = LayoutReferenceMenuModel.disableReason(kind, windowCount: windowCount)
+        let glyph = LayoutMenuIcon.image(
+            for: kind,
+            windowCount: max(LayoutReferenceMenuModel.minimumWindowCount(for: kind), windowCount),
+            mainRatio: model.ratio
+        )
+        return Button {
+            applySuggestion(kind)
+        } label: {
+            Label {
+                HStack {
+                    if isCurrent {
+                        Image(systemName: "checkmark")
+                    }
+                    Text(label)
+                    Spacer(minLength: 12)
+                }
+            } icon: {
+                Image(nsImage: glyph)
+            }
+        }
+        .disabled(!enabled)
+        .help(reason ?? label)
+    }
+
+    private func allPlacementsMenu(enabled: Bool) -> some View {
+        let current = model.menuPresentation().placement.currentAction
+        let sections = PlacementMenuModel.referenceSections
+        return Menu {
+            ForEach(Array(sections.enumerated()), id: \.offset) { index, group in
+                ForEach(group.actions) { action in
+                    placementReferenceButton(action, isCurrent: current == action)
+                }
+                if index < sections.count - 1 {
+                    Divider()
+                }
+            }
+            Divider()
+            Button {
+                model.showDiscoverySheet = true
+            } label: {
+                referenceFooterLabel(L10n.t(.menuSeeAllPlacements), shortcut: "⌃⌥⇧", armed: true)
+            }
+        } label: {
+            trailingChevronRow(L10n.t(.menuAllPlacements), indented: false)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityLabel(L10n.t(.menuAllPlacements))
+    }
+
+    private func placementReferenceButton(_ action: PlacementAction, isCurrent: Bool) -> some View {
         let label = PlacementApplyService.displayLabel(for: action)
-        let shortcut = model.menuShortcutLabel(for: action)
+        let shortcut = model.referenceShortcutLabel(for: action)
+        let armed = model.referenceShortcutArmed(for: action)
         return Button {
             model.applyPlacementOnce(action)
         } label: {
             Label {
                 HStack {
+                    if isCurrent {
+                        Image(systemName: "checkmark")
+                    }
                     Text(label)
                     if let shortcut {
                         Spacer(minLength: 12)
                         Text(shortcut)
                             .font(.body.monospaced())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(armed ? .secondary : .tertiary)
                     }
                 }
             } icon: {
@@ -602,19 +855,31 @@ struct MenuBarRoot: View {
             }
         }
         .disabled(!model.placementTargetAvailable)
-        .help(action.tilectlOnceCommand ?? label)
+        .help(action.isHalfCycle ? L10n.t(.menuPlacementCycleHint) : label)
+        .modifier(PlacementKeyEquivalentModifier(action: action))
     }
 
-    private func trailingChevronRow(_ title: String, indented: Bool) -> some View {
+    private func referenceFooterLabel(_ title: String, shortcut: String, armed: Bool) -> some View {
         HStack {
+            Text(title)
+            Spacer(minLength: 12)
+            Text(shortcut)
+                .font(.body.monospaced())
+                .foregroundStyle(armed ? .secondary : .tertiary)
+        }
+    }
+
+    /// Submenu affordance: title leading, chevron trailing only (no system › on the left).
+    private func trailingChevronRow(_ title: String, indented: Bool) -> some View {
+        HStack(spacing: 8) {
             if indented {
-                Spacer().frame(width: 92 * s)
+                Color.clear.frame(width: 92 * s)
             }
             Text(title)
                 .font(TileKitTheme.bodyFont(s).weight(.medium))
                 .foregroundStyle(TileKitTheme.textPrimary)
                 .lineLimit(1)
-            Spacer(minLength: 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "chevron.forward")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(TileKitTheme.textSecondary)
@@ -688,7 +953,8 @@ struct MenuBarRoot: View {
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .fixedSize(horizontal: false, vertical: true)
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Button {
                 NSApp.activate()
@@ -735,5 +1001,44 @@ private extension String {
     var capitalizedSentence: String {
         guard let first else { return self }
         return first.uppercased() + dropFirst()
+    }
+}
+
+/// Maps Rectangle-style placement chords onto SwiftUI `Menu` key equivalents
+/// so they fire while the submenu has focus (Carbon is muted in menu mode).
+private struct PlacementKeyEquivalentModifier: ViewModifier {
+    let action: PlacementAction
+
+    func body(content: Content) -> some View {
+        switch action {
+        case .leftHalf:
+            content.keyboardShortcut(.leftArrow, modifiers: [.control, .option])
+        case .rightHalf:
+            content.keyboardShortcut(.rightArrow, modifiers: [.control, .option])
+        case .topHalf:
+            content.keyboardShortcut(.upArrow, modifiers: [.control, .option])
+        case .bottomHalf:
+            content.keyboardShortcut(.downArrow, modifiers: [.control, .option])
+        case .maximize:
+            content.keyboardShortcut("z", modifiers: [.control, .option])
+        case .center:
+            content.keyboardShortcut("c", modifiers: [.control, .option])
+        case .topLeft:
+            content.keyboardShortcut("u", modifiers: [.control, .option])
+        case .topRight:
+            content.keyboardShortcut("i", modifiers: [.control, .option])
+        case .bottomLeft:
+            content.keyboardShortcut("j", modifiers: [.control, .option])
+        case .bottomRight:
+            content.keyboardShortcut("k", modifiers: [.control, .option])
+        case .firstThird:
+            content.keyboardShortcut("e", modifiers: [.control, .option])
+        case .centerThird:
+            content.keyboardShortcut("f", modifiers: [.control, .option])
+        case .lastThird:
+            content.keyboardShortcut("g", modifiers: [.control, .option])
+        case .tileColumns, .tileRows, .tileAll:
+            content
+        }
     }
 }

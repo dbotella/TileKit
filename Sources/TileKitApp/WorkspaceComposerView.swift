@@ -98,21 +98,21 @@ struct WorkspaceComposerView: View {
             Text(isNew ? "Nouvelle recette de bureau" : "Modifier la recette")
                 .tkFont(.title3, weight: .semibold)
             Spacer()
-            Button("Fermer") { dismiss() }
+            Button(L10n.t(.close)) { dismiss() }
                 .keyboardShortcut(.cancelAction)
         }
     }
 
     private var formColumn: some View {
         Form {
-            TextField("Nom", text: $draft.name)
-            Picker("Disposition", selection: $draft.layout) {
+            TextField(L10n.t(.nameLabel), text: $draft.name)
+            Picker(L10n.t(.layoutLabel), selection: $draft.layout) {
                 ForEach(LayoutKind.allCases.filter { LayoutRegistry.descriptor(for: $0).mutatesWindows }, id: \.rawValue) { kind in
                     Text(kind.displayName).tag(kind.rawValue)
                 }
             }
             HStack {
-                Text("Écart \(Int(draft.gap ?? model.gap))")
+                Text(L10n.t(.composerGap, Int(draft.gap ?? model.gap)))
                     .frame(width: 72, alignment: .leading)
                 Slider(
                     value: Binding(
@@ -124,7 +124,7 @@ struct WorkspaceComposerView: View {
                 )
             }
             HStack {
-                Text(String(format: "Ratio %.2f", draft.ratio ?? model.ratio))
+                Text(L10n.t(.ratioValue, draft.ratio ?? model.ratio))
                     .frame(width: 72, alignment: .leading)
                 Slider(
                     value: Binding(
@@ -136,7 +136,7 @@ struct WorkspaceComposerView: View {
                 )
             }
             HStack {
-                Text("Marge \(Int(draft.padding ?? 0))")
+                Text(L10n.t(.composerPadding, Int(draft.padding ?? 0)))
                     .frame(width: 72, alignment: .leading)
                 Slider(
                     value: Binding(
@@ -147,18 +147,18 @@ struct WorkspaceComposerView: View {
                     step: 1
                 )
             }
-            Picker("Cases vides", selection: $draft.emptyCellBehavior) {
-                Text("Laisser vides").tag(EmptyCellBehavior.leaveEmpty)
-                Text("Remplir depuis le surplus").tag(EmptyCellBehavior.fillFromOverflow)
+            Picker(L10n.t(.emptyCellsLabel), selection: $draft.emptyCellBehavior) {
+                Text(L10n.t(.composerLeaveEmpty)).tag(EmptyCellBehavior.leaveEmpty)
+                Text(L10n.t(.composerFillFromOverflow)).tag(EmptyCellBehavior.fillFromOverflow)
             }
-            Picker("Surplus", selection: $draft.overflowBehavior) {
-                Text("Laisser hors tiling").tag(DeskOverflowBehavior.leaveUntiled)
+            Picker(L10n.t(.overflowLabel), selection: $draft.overflowBehavior) {
+                Text(L10n.t(.composerLeaveUntiled)).tag(DeskOverflowBehavior.leaveUntiled)
             }
-            Picker("App principale", selection: Binding(
+            Picker(L10n.t(.mainAppLabel), selection: Binding(
                 get: { draft.mainApp ?? "" },
                 set: { draft.mainApp = $0.isEmpty ? nil : $0 }
             )) {
-                Text("Premier plan").tag("")
+                Text(L10n.t(.composerFrontmost)).tag("")
                 ForEach(catalog) { app in
                     Text(app.name).tag(app.name)
                 }
@@ -171,12 +171,12 @@ struct WorkspaceComposerView: View {
                 draft.mainBundleID = app.bundleID
             }
 
-            Section("Cases") {
+            Section(L10n.t(.cellsSection)) {
                 ForEach(draft.slots.indices, id: \.self) { index in
                     cellRow(index)
                 }
                 HStack {
-                    Button("Ajouter une case") {
+                    Button(L10n.t(.addCell)) {
                         let index = draft.slots.count
                         draft.slots.append(
                             DeskRecipeSlot(cellIndex: index, ownerName: catalog.first?.name ?? "App")
@@ -184,7 +184,7 @@ struct WorkspaceComposerView: View {
                         selectedCell = index
                     }
                     if draft.slots.count > 1 {
-                        Button("Retirer la dernière", role: .destructive) {
+                        Button(L10n.t(.removeLastCell), role: .destructive) {
                             draft.slots.removeLast()
                             selectedCell = min(selectedCell, max(0, draft.slots.count - 1))
                         }
@@ -207,11 +207,11 @@ struct WorkspaceComposerView: View {
             }
         )
         return HStack {
-            Text("Case \(index + 1)")
+            Text(L10n.t(.composerCell, index + 1))
                 .tkFont(.caption, weight: .semibold)
                 .foregroundStyle(selectedCell == index ? TileKitTheme.focus : .secondary)
                 .frame(width: 52, alignment: .leading)
-            Picker("App", selection: binding) {
+            Picker(L10n.t(.appLabel), selection: binding) {
                 ForEach(catalog) { app in
                     Text(app.name).tag(app.name)
                 }
@@ -223,7 +223,7 @@ struct WorkspaceComposerView: View {
 
     private var previewColumn: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Aperçu")
+            Text(L10n.t(.composerPreview))
                 .tkFont(.caption, weight: .semibold)
                 .foregroundStyle(TileKitTheme.textSecondary)
             ZStack {
@@ -260,7 +260,7 @@ struct WorkspaceComposerView: View {
                 .padding(10)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Text("L’aperçu ne déplace jamais les fenêtres. Appliquer utilise le coordinateur async + l’annulation par Space.")
+            Text(L10n.t(.composerPreviewNote))
                 .tkFont(.caption2)
                 .foregroundStyle(TileKitTheme.textSecondary)
         }
@@ -270,10 +270,10 @@ struct WorkspaceComposerView: View {
     private var footer: some View {
         HStack {
             if !isNew {
-                Button("Dupliquer") {
+                Button(L10n.t(.duplicate)) {
                     model.duplicateDeskRecipe(draft, as: "\(draft.name) copie")
                 }
-                Button("Supprimer", role: .destructive) {
+                Button(L10n.t(.recipeDelete), role: .destructive) {
                     model.deleteDeskRecipe(draft)
                     dismiss()
                 }

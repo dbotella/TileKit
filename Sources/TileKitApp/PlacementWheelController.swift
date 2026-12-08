@@ -109,10 +109,8 @@ final class PlacementWheelController {
         keyChrome = WheelKeyboardLayout.currentChrome()
         isManagedDesk = model.isPlacementDeskManaged
         managedBanner = isManagedDesk ? L10n.t(.placementManagedBanner) : nil
-        // Prefer IDs already tracked via NSWorkspace (0.22).
-        if model.placementTargetWindowID == nil {
-            model.capturePlacementTarget()
-        }
+        // Same current-window resolution as the menu / selector.
+        model.syncPlacementTargetToCurrentWindow()
         let wheel = PlacementWheelSession()
         let pointer = NSEvent.mouseLocation
         hudCenter = Self.hudAnchor(near: pointer)
@@ -271,7 +269,7 @@ final class PlacementWheelController {
         pendingApplyTarget = nil
         // Keep Tab-selected target — only refresh if we never captured one.
         if model.placementTargetWindowID == nil {
-            model.capturePlacementTarget()
+            model.syncPlacementTargetToCurrentWindow()
         }
         model.applyPlacementCompass(target)
     }

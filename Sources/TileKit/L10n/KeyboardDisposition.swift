@@ -60,7 +60,7 @@ public enum KeyboardDisposition: String, CaseIterable, Codable, Sendable, Identi
         switch language {
         case .french:
             return [.auto, .azertyFR, .azertyBE, .qwertyCA, .qwertyUS, .qwertyUK, .qwertz]
-        case .english:
+        case .english, .spanish, .portuguese:
             return [.auto, .qwertyUS, .qwertyUK, .qwertz, .azertyFR, .azertyBE, .qwertyCA]
         }
     }

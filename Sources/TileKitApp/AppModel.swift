@@ -20,6 +20,7 @@ final class AppModel {
     var operationState = OperationState()
     var gap: Double = UserDefaults.standard.object(forKey: "layoutGap") as? Double ?? 8
     var ratio: Double = UserDefaults.standard.object(forKey: "layoutRatio") as? Double ?? 0.6
+    var mainSidePreference: MainSidePreference = MainSidePreference.current()
     var previewWindowCount: Int = 0
     var currentSpaceIDs: [UInt64] = []
     var workArea: LayoutRect = LayoutRect(x: 0, y: 0, width: 1440, height: 900)
@@ -65,6 +66,12 @@ final class AppModel {
     var competingWindowManagers: [String] = []
     /// Kill switch for CGEvent taps / Carbon hotkey (0.16).
     var inputInterceptionSuspended: Bool = InputInterceptionSettings.isSuspended
+    /// Global automation enable (wheels / Carbon / green button). Menu stays reachable.
+    var masterEnabled: Bool = MasterEnableSettings.isEnabled()
+    /// Menu-bar accessory visibility (`MenuBarExtra(isInserted:)`).
+    var menuBarIconVisible: Bool = MenuBarVisibilitySettings.isVisible()
+    /// Epoch bump when ignored-apps set changes (menu checkmarks).
+    var ignoredAppsEpoch: Int = 0
     var deskRecipes = DeskRecipeStore.loadOrEmpty()
     var showDiscoverySheet = false
     var showWorkspaceComposer = false
@@ -181,13 +188,19 @@ final class AppModel {
         return .unmanaged
     }
 
+    var resolvedMainEdge: LayoutEdge {
+        mainSidePreference.resolvedEdge(aspectWidthOverHeight: workAreaAspect)
+    }
+
     var advisorContext: AdvisorContext {
         AdvisorContext(
             windowCount: previewWindowCount,
             workArea: workArea,
             minimumSizes: minimumSizes,
             activeKind: activeKind,
-            config: LayoutConfig(gap: gap, padding: .zero, mainRatio: ratio)
+            config: LayoutConfig(gap: gap, padding: .zero, mainRatio: ratio),
+            preferredMainEdge: resolvedMainEdge,
+            mainOwnerName: mainWindowStatus.window?.ownerName
         )
     }
 
@@ -200,13 +213,10 @@ final class AppModel {
     }
 
     func intentLabel(for kind: LayoutKind) -> String {
-        if let match = suggestedIntents.first(where: { $0.kind == kind }) {
-            return match.label
-        }
-        return LayoutIntent.from(kind: kind, config: advisorContext.config).displayLabel
+        menuLayoutLabel(for: kind)
     }
 
-    /// Menu suggestion line — names the resolved main window when the layout has a primary pane.
+    /// Shared label for menu, selector suggestions, and catalog tiles.
     func menuLayoutLabel(for kind: LayoutKind) -> String {
         let intent = suggestedIntents.first(where: { $0.kind == kind })?.intent
             ?? LayoutIntent.from(kind: kind, config: advisorContext.config)
@@ -217,6 +227,12 @@ final class AppModel {
         )
     }
 
+    func setMainSidePreference(_ preference: MainSidePreference) {
+        MainSidePreference.set(preference)
+        mainSidePreference = preference
+        lastMessage = L10n.t(.mainSidePreference) + " · " + preference.displayName()
+    }
+
     /// Owner name captured for Place window (before the menu stole focus).
     var placementTargetOwnerName: String? {
         guard let id = placementTargetWindowID else { return nil }
@@ -224,6 +240,86 @@ final class AppModel {
             return match.ownerName
         }
         return WindowDiscovery.discover().windows.first(where: { $0.id == id })?.ownerName
+    }
+
+    /// Single-pass menu snapshot: desk + current window + paving + placement.
+    func menuPresentation() -> MenuPresentation {
+        let status = mainWindowStatus
+        let deskState: MenuPresentation.DeskState = {
+            switch deskChrome {
+            case .managed(let kind, _): return .managed(kind: kind)
+            case .unmanaged: return .untiled
+            case .daemonStopped: return .daemonStopped
+            case .unavailable: return .unavailable
+            }
+        }()
+        let suggestionKinds = Array(suggestedKinds.prefix(4))
+        var labels: [LayoutKind: String] = [:]
+        for kind in suggestionKinds {
+            labels[kind] = Self.capitalizedSentence(menuLayoutLabel(for: kind))
+        }
+        if let active = activeKind {
+            labels[active] = pavingCurrentMenuLabel(for: active)
+        }
+        return MenuPresentation.build(
+            deskTitle: deskTitle,
+            deskState: deskState,
+            windowCount: previewWindowCount,
+            currentWindow: status.window,
+            currentSource: status.resolved.source,
+            candidates: status.candidates,
+            activeKind: activeKind,
+            pavingSuggestions: suggestionKinds,
+            pavingLabels: labels,
+            workArea: workArea,
+            deskManaged: isPlacementDeskManaged,
+            showPlacement: placeMenuStyle != .hidden,
+            language: AppLanguageStore.resolved()
+        )
+    }
+
+    /// Keep placement target identical to the resolved current window (menu / wheel / selector).
+    func syncPlacementTargetToCurrentWindow() {
+        let status = mainWindowStatus
+        if let window = status.window {
+            placementTargetWindowID = window.id
+            placementTargetPID = window.pid
+            placementTargetAvailable = true
+            return
+        }
+        capturePlacementTarget()
+    }
+
+    private func pavingCurrentMenuLabel(for kind: LayoutKind) -> String {
+        let base = shortPavingKindLabel(kind)
+        guard let owner = mainWindowStatus.window?.ownerName, !owner.isEmpty else {
+            return Self.capitalizedSentence(base)
+        }
+        let suffix = L10n.t(.menuPavingMainSuffix, owner)
+        return Self.capitalizedSentence("\(base) · \(suffix)")
+    }
+
+    private static func capitalizedSentence(_ value: String) -> String {
+        guard let first = value.first else { return value }
+        return first.uppercased() + value.dropFirst()
+    }
+
+    private func shortPavingKindLabel(_ kind: LayoutKind) -> String {
+        switch kind {
+        case .bsp: return "BSP"
+        case .grid, .quarters: return L10n.t(.layoutQuarters)
+        case .quartersRight: return L10n.t(.layoutQuartersRight)
+        case .halfLeft: return L10n.t(.layoutHalfLeft)
+        case .halfRight: return L10n.t(.layoutHalfRight)
+        case .twoThirdsLeft: return L10n.t(.layoutTwoThirdsLeft)
+        case .twoThirdsRight: return L10n.t(.layoutTwoThirdsRight)
+        case .columns: return L10n.t(.layoutColumns)
+        case .rows: return L10n.t(.layoutRows)
+        case .monocle: return "Monocle"
+        case .stack: return AppLanguageStore.resolved() == .french ? "Pile" : "Stack"
+        default:
+            return intentLabel(for: kind)
+        }
     }
 
     var focusedIntent: LayoutIntent? {
@@ -267,10 +363,21 @@ final class AppModel {
     }
 
     /// Keyboard / wheel: principal pane on this edge (uses current ratio slider).
+    /// ⌥←→ from the preferred side flips to the opposite edge for this focus.
     func focusMain(edge: LayoutEdge) {
         let intent = LayoutIntent.forArrow(edge, ratio: ratio)
         focusedKind = intent.resolveAlias(config: advisorContext.config)
-        lastMessage = intent.displayLabel
+        lastMessage = MenuLayoutLabeling.label(
+            intent: intent,
+            mainOwnerName: mainWindowStatus.window?.ownerName,
+            fallbackRatio: ratio
+        )
+    }
+
+    /// ⌥←→: flip relative to the current focused main edge, else flip the preference.
+    func flipFocusedMainEdge() {
+        let current = focusedIntent?.edge ?? resolvedMainEdge
+        focusMain(edge: MainSideCatalog.flipped(current))
     }
 
     func presentDiscoveryIfNeeded() {
@@ -343,7 +450,7 @@ final class AppModel {
         // Wheel holds gated live; keep the event tap when either wheel is armed.
         let anyWheel =
             WheelHoldSettings.isEnabled() || PlacementWheelHoldSettings.isEnabled()
-        if anyWheel, !inputInterceptionSuspended {
+        if anyWheel, !inputInterceptionSuspended, masterEnabled {
             if !ModifierHoldMonitor.shared.isEnabled {
                 LayoutWheelController.shared.startMonitor()
             }
@@ -455,6 +562,10 @@ final class AppModel {
 
     func refreshHotkeyStatusChip() {
         refreshSecureInput()
+        guard masterEnabled else {
+            hotkeyStatus = L10n.t(.menuDisabledShort)
+            return
+        }
         guard !inputInterceptionSuspended else {
             hotkeyStatus = "suspendu"
             return
@@ -545,7 +656,7 @@ final class AppModel {
         let resolved = kind ?? focusedKind ?? activeKind ?? .columns
         let candidates = RunningAppCatalog.candidates(from: eligibleWindows)
         guard !candidates.isEmpty else {
-            lastError = "Aucune fenêtre à placer"
+            lastError = L10n.t(.noWindowToPlace)
             return
         }
         let cells = max(2, min(candidates.count, 6))
@@ -589,7 +700,7 @@ final class AppModel {
             }
         }
         guard !frames.isEmpty else {
-            lastError = "Assigne au moins une fenêtre"
+            lastError = L10n.t(.assignAtLeastOneWindow)
             return
         }
         do {
@@ -608,7 +719,7 @@ final class AppModel {
             } else {
                 await operations.finishSucceeded()
                 focusedKind = fill.kind
-                lastMessage = "Bureau rempli · \(frames.count) fenêtres"
+                lastMessage = L10n.t(.deskFilled, frames.count)
                 lastError = ""
                 presentUndoToast()
                 if let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -801,9 +912,9 @@ final class AppModel {
         LayoutKind.allCases.map { displayThumbnail(for: $0) }
     }
 
-    /// Stable visual order matching the selector grid (all 20 layouts, category blocks × 5 cols).
+    /// Stable visual order matching the selector grid (preferred main edge first).
     var focusOrder: [LayoutKind] {
-        SelectorLayoutMetrics.gridCells().map(\.kind)
+        SelectorLayoutMetrics.gridCells(preferredEdge: resolvedMainEdge).map(\.kind)
     }
 
     var orderedKinds: [LayoutKind] { focusOrder }
@@ -823,9 +934,18 @@ final class AppModel {
         if let cached = cachedThumbnails[kind] {
             return cached
         }
+        // Quarts is a true 2×2 — always sketch four cells so a 3-window desk does not look like ½+pile.
+        let count: Int = {
+            switch kind {
+            case .quarters, .quartersRight:
+                return max(4, previewWindowCount)
+            default:
+                return previewWindowCount
+            }
+        }()
         let thumb = LayoutThumbnail.makeForDisplay(
             kind: kind,
-            windowCount: previewWindowCount,
+            windowCount: count,
             aspectWidthOverHeight: workAreaAspect,
             mainRatio: ratio
         )
@@ -936,6 +1056,17 @@ final class AppModel {
         return PlacementBindingStore.menuShortcutLabel(for: action)
     }
 
+    /// Reference submenu: always show the catalog chord (dim when disarmed).
+    func referenceShortcutLabel(for action: PlacementAction) -> String? {
+        _ = placementBindingsEpoch
+        return PlacementBindingStore.referenceShortcutLabel(for: action)
+    }
+
+    func referenceShortcutArmed(for action: PlacementAction) -> Bool {
+        _ = placementBindingsEpoch
+        return PlacementBindingStore.referenceShortcutArmed(for: action)
+    }
+
     func setPlacementEnabled(_ action: PlacementAction, _ enabled: Bool) {
         PlacementBindingStore.setEnabled(action, enabled)
         placementBindingsEpoch &+= 1
@@ -1009,7 +1140,7 @@ final class AppModel {
             return
         }
         guard !isBusy else {
-            lastMessage = "Opération déjà en cours"
+            lastMessage = L10n.t(.operationInProgress)
             return
         }
         guard accessibilityTrusted || AccessibilityTrust.report(prompt: false).trusted else {
@@ -1039,7 +1170,7 @@ final class AppModel {
     /// Shared apply path for menu snaps + placement wheel (never call from inside CGEventTap).
     func applyPlacementCompass(_ target: PlacementCompassTarget) {
         guard !isBusy else {
-            lastMessage = "Opération déjà en cours"
+            lastMessage = L10n.t(.operationInProgress)
             return
         }
         guard accessibilityTrusted || AccessibilityTrust.report(prompt: false).trusted else {
@@ -1453,9 +1584,9 @@ final class AppModel {
 
     var mainAppLabel: String {
         if let mainApp, !mainApp.isEmpty {
-            return "Principale : \(mainApp)"
+            return "\(L10n.t(.mainMenuLabel)) : \(mainApp)"
         }
-        return "Principale : premier plan"
+        return "\(L10n.t(.mainMenuLabel)) : \(L10n.t(.frontmostShort))"
     }
 
     /// Live pin / app / followed line for the Current card — uses remembered PID, not TileKit focus.
@@ -1512,10 +1643,18 @@ final class AppModel {
         if report.ok {
             lastMessage = "PRINCIPAL · \(report.message)"
             lastError = ""
-            if let name = eligibleWindows.first(where: { $0.id == id })?.ownerName
-                ?? MainWindowService.resolve(spaceID: primarySpaceID, frontmostPID: usableRememberedFrontmostPID).window?.ownerName
-            {
+            if let window = eligibleWindows.first(where: { $0.id == id }) {
+                mainApp = window.ownerName
+                placementTargetWindowID = window.id
+                placementTargetPID = window.pid
+                placementTargetAvailable = true
+            } else if let name = MainWindowService.resolve(
+                spaceID: primarySpaceID,
+                frontmostPID: usableRememberedFrontmostPID
+            ).window?.ownerName {
                 mainApp = name
+                placementTargetWindowID = id
+                placementTargetAvailable = true
             }
             refresh(force: true)
             return
@@ -1537,6 +1676,9 @@ final class AppModel {
         spaceConfigs.update(spaceID: sid, mainApp: window.ownerName, mainPin: pin)
         try? spaceConfigs.save()
         mainApp = window.ownerName
+        placementTargetWindowID = window.id
+        placementTargetPID = window.pid
+        placementTargetAvailable = true
         lastMessage = "PRINCIPAL · \(window.ownerName) (épinglée)"
         lastError = ""
         refresh(force: true)
@@ -1591,6 +1733,7 @@ final class AppModel {
     func prepareSelectorPresentation() {
         checkAccessibility(prompt: false)
         refreshSync(force: true)
+        syncPlacementTargetToCurrentWindow()
         // Always re-seed keyboard focus on open — never reuse a stale selection.
         if let preferred = primarySpaceID.flatMap({ spaceConfigs.config(for: $0)?.preferredLayout }),
            let kind = LayoutKind(rawValue: preferred),
@@ -1625,9 +1768,100 @@ final class AppModel {
         refresh(force: true)
     }
 
+    /// Attention items that deserve a tray badge (AX / daemon / Carbon / suspend / secure).
+    var menuBarAttentionCount: Int {
+        var count = 0
+        if !accessibilityTrusted { count += 1 }
+        if !daemonRunning, daemonWantedByUsage { count += 1 }
+        count += carbonBindingFailures.count
+        if secureInputActive { count += 1 }
+        if inputInterceptionSuspended { count += 1 }
+        return count
+    }
+
+    func reloadMenuBarIcon() {
+        updateMenuBarIcon()
+    }
+
+    func setMasterEnabled(_ enabled: Bool) {
+        InputInterceptionController.shared.setMasterEnabled(enabled)
+    }
+
+    func toggleIgnoredFrontmostApp() {
+        let owner = currentWindowOwnerNameForIgnore()
+        guard let owner else { return }
+        setCurrentWindowIgnored(!IgnoredAppsStore.isIgnored(owner))
+    }
+
+    /// Ignore / un-ignore the current window's app. Ignoring a pinned main clears the pin first.
+    func setCurrentWindowIgnored(_ ignored: Bool) {
+        guard let owner = currentWindowOwnerNameForIgnore() else { return }
+        if ignored {
+            let status = mainWindowStatus
+            let isPinnedMain = status.window?.ownerName == owner
+                && (status.resolved.source == .pin || mainApp == owner)
+            if isPinnedMain {
+                // One gesture: leave the pin so the daemon cannot re-promote an ignored app.
+                clearMainPreference()
+            }
+            IgnoredAppsStore.setIgnored(owner, ignored: true)
+            lastMessage = L10n.t(.menuIgnoredAppOn, owner)
+        } else {
+            IgnoredAppsStore.setIgnored(owner, ignored: false)
+            lastMessage = L10n.t(.menuIgnoredAppOff, owner)
+        }
+        ignoredAppsEpoch += 1
+        refresh(force: true)
+    }
+
+    private func currentWindowOwnerNameForIgnore() -> String? {
+        if let name = placementTargetOwnerName, !name.isEmpty { return name }
+        if let name = menuPresentation().currentWindow?.ownerName, !name.isEmpty { return name }
+        return nil
+    }
+
+    func isFrontmostAppIgnored() -> Bool {
+        let owner: String? = {
+            if let name = placementTargetOwnerName, !name.isEmpty { return name }
+            return menuPresentation().currentWindow?.ownerName
+        }()
+        guard let owner else { return false }
+        return IgnoredAppsStore.isIgnored(owner)
+    }
+
+    var ignoredAppNames: [String] {
+        _ = ignoredAppsEpoch
+        return IgnoredAppsStore.ignoredOwnerNames().sorted()
+    }
+
+    func unignoreApp(_ ownerName: String) {
+        IgnoredAppsStore.setIgnored(ownerName, ignored: false)
+        ignoredAppsEpoch += 1
+        lastMessage = L10n.t(.menuIgnoredAppOff, ownerName)
+        refresh(force: true)
+    }
+
+    func clearIgnoredApps() {
+        for name in IgnoredAppsStore.ignoredOwnerNames() {
+            IgnoredAppsStore.setIgnored(name, ignored: false)
+        }
+        ignoredAppsEpoch += 1
+        refresh(force: true)
+    }
+
+    func setMenuBarIconVisible(_ visible: Bool) {
+        MenuBarVisibilitySettings.setVisible(visible)
+        menuBarIconVisible = visible
+        if !visible {
+            lastMessage = L10n.t(.menuBarHiddenHint)
+        }
+    }
+
     private func updateMenuBarIcon() {
         let state: MenuBarGlyphState
-        if !menuBarIconReflectsLayout {
+        if !masterEnabled {
+            state = .paused
+        } else if !menuBarIconReflectsLayout {
             state = .unmanaged
         } else {
             switch deskChrome {
@@ -1637,7 +1871,11 @@ final class AppModel {
             case .managed(let kind, _): state = .layout(kind)
             }
         }
-        menuBarIcon = MenuBarGlyphRenderer.image(state: state, windowCount: previewWindowCount)
+        menuBarIcon = MenuBarGlyphRenderer.image(
+            state: state,
+            windowCount: previewWindowCount,
+            attentionCount: menuBarAttentionCount
+        )
     }
 
     private func snapshotCurrentFrames() -> (spaceIDs: [UInt64], frames: [UInt32: LayoutRect])? {
@@ -1716,7 +1954,7 @@ final class AppModel {
     }
 
     func moveFocus(dx: Int, dy: Int) {
-        let cells = SelectorLayoutMetrics.gridCells()
+        let cells = SelectorLayoutMetrics.gridCells(preferredEdge: resolvedMainEdge)
         guard !cells.isEmpty else { return }
         let current = focusedKind ?? cells[0].kind
         guard let cell = cells.first(where: { $0.kind == current }) else {

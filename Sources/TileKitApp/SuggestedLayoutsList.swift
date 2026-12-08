@@ -20,12 +20,12 @@ struct SuggestedLayoutsList: View {
     var body: some View {
         TileKitSectionCard(title: "Suggestions") {
             if model.previewWindowCount == 0 {
-                Text("Aucune fenêtre éligible — ouvre des apps sur ce Space, puis actualise.")
+                Text(L10n.t(.noEligibleWindows))
                     .tkFont(.callout)
                     .foregroundStyle(TileKitTheme.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if suggestions.isEmpty {
-                Text("Aucune suggestion compatible pour ce bureau.")
+                Text(L10n.t(.noCompatibleSuggestions))
                     .tkFont(.callout)
                     .foregroundStyle(TileKitTheme.textSecondary)
             } else if compactRow {
@@ -142,7 +142,7 @@ struct SuggestedLayoutsList: View {
                         Text(model.intentLabel(for: kind))
                             .tkFont(.callout, weight: .semibold)
                         if showStatusLabels, isCurrent {
-                            Text("Actuel")
+                            Text(L10n.t(.currentBadge))
                                 .tkFont(.caption2, weight: .semibold)
                                 .foregroundStyle(TileKitTheme.accent)
                                 .padding(.horizontal, 5)

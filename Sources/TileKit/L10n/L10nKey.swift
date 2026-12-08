@@ -99,6 +99,9 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case layoutRows
     case layoutThirds
     case layoutQuarters
+    case layoutQuartersRight
+    case layoutHalfLeft
+    case layoutHalfRight
     case layoutTwoThirdsLeft
     case layoutTwoThirdsRight
     case layoutMainLeft
@@ -200,6 +203,14 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case menuPaveDesk
     case menuChangeLayout
     case menuOtherLayouts
+    case menuOtherLayoutsSubmenu
+    case menuSeeAllLayouts
+    case menuSeeAllPlacements
+    case menuRefMainStack
+    case menuRefGrids
+    case menuRefDynamic
+    case menuRefDesks
+    case menuRefNeedsWindows
     case menuStopPaving
     case menuPlaceNamed
     case menuNoActiveWindow
@@ -212,6 +223,13 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case menuPause
     case menuBusy
     case menuUnmanaged
+    case menuPavingSection
+    case menuAllPlacements
+    case menuPavingMainSuffix
+    case menuUntiled
+    case menuPlacementFree
+    case menuPlacementCurrentSuffix
+    case menuPlacementCycleHint
     case menuBannerAccessibility
     case menuBannerDaemonStopped
     case menuBannerSuspended
@@ -229,6 +247,28 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case menuFill
     case menuSaveCurrent
     case menuAllDesks
+    case menuEnableTileKit
+    case menuDisabledShort
+    case menuIgnoreApp
+    case menuIgnoreAppNamed
+    case menuNeverTileNamed
+    case menuIgnoredAppOn
+    case menuIgnoredAppOff
+    case menuMasterPauseHelp
+    case menuMasterResumeHelp
+    case menuBarHiddenDetail
+    case menuStopPavingConfirm
+    case menuStopPavingConfirmAction
+    case menuStopPavingCancel
+    case menuAuthorizeOnly
+    case menuHideIcon
+    case menuBarHiddenHint
+    case menuBarSectionShowIcon
+    case masterEnabledOn
+    case masterEnabledOff
+    case menuIgnoredAppsSection
+    case menuIgnoredAppsEmpty
+    case menuIgnoredAppsClear
     case windowsNone
     case windowsOne
     case windowsMany
@@ -362,4 +402,109 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case spacesUnavailableTitle
     case unmanagedDetail
     case daemonStoppedDetail
+
+    // Settings leftovers (hardcoded FR → L10n; ES/PT next)
+    case layoutDefaultsTitle
+    case gapValue
+    case ratioValue
+    case layoutDefaultsAppliedDetail
+    case statusLabel
+    case policyLabel
+    case layoutLabel
+    case recipesSection
+    case noRecipes
+    case recipeSummary
+    case recipeEdit
+    case recipeRecall
+    case recipeDelete
+    case composeDesk
+    case saveCurrentSpace
+    case mainWindowSection
+    case mainWindowCurrent
+    case mainWindowHint
+    case mainSidePreference
+    case mainSidePreferenceDetail
+    case selectorHintPrimary
+    case selectorHintGeneral
+    case accessibilitySection
+    case statusGranted
+    case statusRequired
+    case accessibilityExplain
+    case actionRequired
+    case actionRequiredDetail
+    case openAccessibility
+    case recheck
+    case quitRelaunch
+    case daemonSection
+    case daemonRunning
+    case daemonStoppedShort
+    case start
+    case stop
+    case refresh
+    case versionFormat
+    case keyboardSecuritySection
+    case suspendInterception
+    case suspendInterceptionDetail
+    case infoSection
+    case statusLine
+    case copyDiagnostic
+    case diagnosticCopied
+    case aboutTagline
+    case aboutHelp
+    case showShortcuts
+    case aboutNoTelemetry
+    case aboutCopyright
+    case frontmostShort
+    case cellsCount
+
+    // Wheel / placement / lists / composer (UI leftovers)
+    case wheelSuggestionOverride
+    case wheelLevel2Hint
+    case wheelIdleHelpTitle
+    case wheelIdleHelpStep1
+    case wheelIdleHelpStep2
+    case wheelIdleHelpStep3
+    case placementHubMaximize
+    case placementHubCenter
+    case placementHubMain
+    case placementHubOneWindow
+    case noEligibleWindows
+    case noCompatibleSuggestions
+    case currentBadge
+    case shortcutsReferenceTitle
+    case shortcutsReferenceSubtitle
+    case deskFillTitle
+    case deskFillProgress
+    case deskFillAvailable
+    case deskFillNoSession
+    case composerGap
+    case composerPadding
+    case composerLeaveEmpty
+    case composerFillFromOverflow
+    case composerLeaveUntiled
+    case composerFrontmost
+    case composerCell
+    case composerPreview
+    case composerPreviewNote
+    case interceptionSuspended
+    case interceptionResumed
+    case idleSuspended
+    case idleResumed
+    case operationInProgress
+    case noWindowToPlace
+    case deskFilled
+    case assignAtLeastOneWindow
+    case close
+    case skip
+    case applyAction
+    case nameDeskOptional
+    case nameLabel
+    case emptyCellsLabel
+    case overflowLabel
+    case mainAppLabel
+    case cellsSection
+    case addCell
+    case removeLastCell
+    case appLabel
+    case duplicate
 }

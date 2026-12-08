@@ -41,6 +41,14 @@ public enum PlacementAction: String, Sendable, Equatable, CaseIterable, Identifi
         }
     }
 
+    /// Halves that cycle ½ → ⅔ → ⅓ when the same chord is repeated.
+    public var isHalfCycle: Bool {
+        switch self {
+        case .leftHalf, .rightHalf, .topHalf, .bottomHalf: return true
+        default: return false
+        }
+    }
+
     public var snapAction: RectangleSnapAction? {
         switch self {
         case .leftHalf: return .leftHalf
@@ -185,9 +193,25 @@ public enum PlacementBindingStore {
         defaults: UserDefaults = .standard
     ) -> String? {
         guard isEnabled(action, defaults: defaults) else { return nil }
+        return referenceShortcutLabel(for: action, defaults: defaults)
+    }
+
+    /// Always show the catalog chord in reference menus (learnability), even if disarmed.
+    public static func referenceShortcutLabel(
+        for action: PlacementAction,
+        defaults: UserDefaults = .standard
+    ) -> String? {
+        _ = defaults
         let keys = action.defaultKeys
         guard !keys.isEmpty else { return nil }
         return keys.joined(separator: "")
+    }
+
+    public static func referenceShortcutArmed(
+        for action: PlacementAction,
+        defaults: UserDefaults = .standard
+    ) -> Bool {
+        isEnabled(action, defaults: defaults) && !(action.defaultKeys.isEmpty)
     }
 
     /// Migrate the pre-0.21 master `rectangleSnapsEnabled` flag into per-action shortcut toggles.

@@ -225,8 +225,8 @@ struct PlacementWheelHUDView: View {
             .background(capsuleBackplate)
         } else if session.selected == .center {
             HStack(spacing: 8) {
-                hubPill(title: "Agrandir", active: session.sizeIndex == 0)
-                hubPill(title: "Centrer", active: session.sizeIndex == 1)
+                hubPill(title: L10n.t(.placementHubMaximize), active: session.sizeIndex == 0)
+                hubPill(title: L10n.t(.placementHubCenter), active: session.sizeIndex == 1)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -280,7 +280,7 @@ struct PlacementWheelHUDView: View {
                 desk: theme.stroke.opacity(0.35)
             )
             .frame(width: compact ? 40 : 52, height: compact ? 28 : 36)
-            Text(cornersDisabled ? "principale" : "1 fenêtre")
+            Text(cornersDisabled ? L10n.t(.placementHubMain) : L10n.t(.placementHubOneWindow))
                 .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(theme.textSecondary)
                 .textCase(.uppercase)

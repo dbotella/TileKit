@@ -23,7 +23,8 @@ public enum WindowClassifier {
         layer: Int,
         isOnscreen: Bool,
         frame: RectDTO,
-        onCurrentSpace: Bool?
+        onCurrentSpace: Bool?,
+        ignoredOwnerNames: Set<String> = []
     ) -> (WindowEligibility, String?) {
         if !isOnscreen {
             return (.excluded, "not-onscreen")
@@ -40,6 +41,9 @@ public enum WindowClassifier {
         }
         if excludedOwnerNames.contains(ownerName) {
             return (.excluded, "system-owner")
+        }
+        if ignoredOwnerNames.contains(ownerName) {
+            return (.excluded, "user-ignored")
         }
         if onCurrentSpace == false {
             return (.excluded, "other-space")

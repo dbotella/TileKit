@@ -22,7 +22,6 @@ struct LayoutSelectorView: View {
         VStack(alignment: .leading, spacing: compact ? 10 : 12) {
             if showChrome {
                 header
-                statusRow
             }
             if !model.lastError.isEmpty {
                 errorBanner
@@ -45,7 +44,13 @@ struct LayoutSelectorView: View {
                 }
             }
             if showCurrentCard {
-                CurrentLayoutCard(model: model, showActions: true)
+                CurrentLayoutCard(
+                    model: model,
+                    showActions: {
+                        if case .managed = model.deskChrome { return true }
+                        return false
+                    }()
+                )
             }
             if showSuggestedList {
                 SuggestedLayoutsList(
@@ -197,7 +202,10 @@ struct LayoutSelectorView: View {
     }
 
     private func layouts(in category: LayoutCategory) -> [LayoutKind] {
-        let all = SelectorLayoutMetrics.layouts(in: category)
+        let all = SelectorLayoutMetrics.layouts(
+            in: category,
+            preferredEdge: model.resolvedMainEdge
+        )
         guard excludeSuggestedFromCategories else { return all }
         let suggested = Set(model.suggestedKinds.prefix(3))
         return all.filter { !suggested.contains($0) }
@@ -210,32 +218,32 @@ struct LayoutSelectorView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        let menu = model.menuPresentation()
+        return HStack(spacing: 8) {
             Image(systemName: model.previewWindowCount > 0 ? "rectangle.split.3x3.fill" : "rectangle.dashed")
                 .foregroundStyle(model.previewWindowCount > 0 ? TileKitTheme.accent : .secondary)
                 .tkFont(.body)
             VStack(alignment: .leading, spacing: 2) {
-                Text(headline)
+                Text(menu.desk.headline)
                     .tkFont(.body, weight: .semibold)
-                Text(subhead)
+                    .lineLimit(1)
+                Text(menu.currentWindow?.displayName ?? headline)
                     .tkFont(.callout)
+                    .foregroundStyle(TileKitTheme.textSecondary)
+                    .lineLimit(1)
+                Text(subhead)
+                    .tkFont(.caption)
                     .foregroundStyle(TileKitTheme.textSecondary)
             }
             Spacer(minLength: 8)
-            TileKitStatusPill(
-                title: model.daemonRunning ? "Daemon" : L10n.t(.selectorDaemonStopped),
-                kind: model.daemonRunning ? .ok : .warn,
-                symbol: model.daemonRunning ? "bolt.horizontal.circle.fill" : "bolt.horizontal.circle"
-            )
+            if !model.daemonRunning {
+                TileKitStatusPill(
+                    title: L10n.t(.selectorDaemonStopped),
+                    kind: .warn,
+                    symbol: "bolt.horizontal.circle"
+                )
+            }
         }
-    }
-
-    private var statusRow: some View {
-        Text(model.daemonRunning
-             ? L10n.t(.selectorDaemonActive, UserFacingCopy.daemonPolicy(model.activePolicy))
-             : L10n.t(.selectorDaemonStopped))
-            .tkFont(.caption)
-            .foregroundStyle(TileKitTheme.textSecondary)
     }
 
     private var operationStatusText: String {
@@ -340,7 +348,7 @@ struct LayoutSelectorView: View {
                             .tkFont(size: 10)
                             .foregroundStyle(TileKitTheme.accent)
                     }
-                    Text(kind.displayName)
+                    Text(model.menuLayoutLabel(for: kind))
                         .tkFont(.caption)
                         .foregroundStyle(state == .incompatible ? .secondary : .primary)
                         .lineLimit(1)
@@ -355,18 +363,11 @@ struct LayoutSelectorView: View {
             Button(L10n.t(.selectorCopyCommand)) { model.copyCommand(for: kind) }
         }
         .help(LayoutRegistry.descriptor(for: kind).summary)
-        .accessibilityLabel("\(kind.displayName)")
+        .accessibilityLabel(model.menuLayoutLabel(for: kind))
     }
 
     private var controls: some View {
         HStack(spacing: 8) {
-            Button(model.daemonRunning ? L10n.t(.selectorRefresh) : L10n.t(.selectorStartDaemon)) {
-                if model.daemonRunning {
-                    model.refresh(force: true)
-                } else {
-                    model.ensureDaemon()
-                }
-            }
             Menu {
                 Button(L10n.t(.selectorFrontmostDefault)) {
                     model.setMainApp(nil)
@@ -387,47 +388,22 @@ struct LayoutSelectorView: View {
                         .lineLimit(1)
                 }
             }
-            .help("App dans le grand panneau. Défaut = premier plan. ⌥↑↓ pour cycler.")
+            .help(L10n.t(.mainWindowHint))
             .foregroundStyle(model.focusedUsesPrimaryPane ? TileKitTheme.accent : .primary)
             Spacer()
-            Text(model.undoLabel)
-                .tkFont(.caption)
-                .foregroundStyle(TileKitTheme.textSecondary)
-                .lineLimit(1)
+            Button(L10n.t(.selectorShortcutsHelp)) {
+                model.showDiscoverySheet = true
+            }
+            .buttonStyle(.plain)
+            .tkFont(.caption, weight: .semibold)
+            .foregroundStyle(TileKitTheme.accent)
+            .help(L10n.t(.showShortcuts))
         }
         .controlSize(.small)
     }
 
     private var footer: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(model.deskTitle)
-                .tkFont(.caption)
-                .foregroundStyle(TileKitTheme.textSecondary)
-            if !model.lastMessage.isEmpty, model.lastError.isEmpty {
-                Text(model.lastMessage)
-                    .tkFont(.caption)
-                    .foregroundStyle(TileKitTheme.textSecondary)
-                    .lineLimit(2)
-            }
-            HStack(spacing: 8) {
-                Text("\(model.hotkeyStatus) · Esc")
-                    .tkFont(size: 11, weight: .semibold, design: .monospaced)
-                    .foregroundStyle(TileKitTheme.textSecondary)
-                Spacer(minLength: 0)
-                Button(L10n.t(.selectorFill)) {
-                    model.startDeskFill(kind: model.focusedKind)
-                }
-                .buttonStyle(.plain)
-                .tkFont(.caption, weight: .semibold)
-                Button(L10n.t(.selectorShortcutsHelp)) {
-                    model.showDiscoverySheet = true
-                }
-                .buttonStyle(.plain)
-                .tkFont(.caption, weight: .semibold)
-                .foregroundStyle(TileKitTheme.accent)
-                .help("Afficher toutes les touches (⌘/)")
-            }
-        }
+        EmptyView()
     }
 
     private func applyFocused() {

@@ -115,9 +115,61 @@ struct GeneralSettingsView: View {
                     Text(L10n.t(.menuBarAccessoryDetail))
                         .tkFont(.callout)
                         .foregroundStyle(TileKitTheme.textSecondary)
+                    Toggle(
+                        L10n.t(.menuBarSectionShowIcon),
+                        isOn: Binding(
+                            get: { model.menuBarIconVisible },
+                            set: { model.setMenuBarIconVisible($0) }
+                        )
+                    )
+                    .tkFont(.body)
+                    Text(L10n.t(.menuBarHiddenDetail))
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                    Toggle(
+                        L10n.t(.menuEnableTileKit),
+                        isOn: Binding(
+                            get: { model.masterEnabled },
+                            set: { model.setMasterEnabled($0) }
+                        )
+                    )
+                    .tkFont(.body)
+                    Text(L10n.t(.menuMasterPauseHelp))
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
                     Text(model.spaceSummary)
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
+                }
+            }
+
+            TileKitSectionCard(title: L10n.t(.menuIgnoredAppsSection)) {
+                VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
+                    if model.ignoredAppNames.isEmpty {
+                        Text(L10n.t(.menuIgnoredAppsEmpty))
+                            .tkFont(.callout)
+                            .foregroundStyle(TileKitTheme.textSecondary)
+                    } else {
+                        ForEach(model.ignoredAppNames, id: \.self) { name in
+                            HStack {
+                                Text(name)
+                                    .tkFont(.body)
+                                Spacer()
+                                Button {
+                                    model.unignoreApp(name)
+                                } label: {
+                                    Image(systemName: "minus.circle")
+                                }
+                                .buttonStyle(.borderless)
+                                .help(L10n.t(.menuIgnoredAppOff, name))
+                                .accessibilityLabel(L10n.t(.menuIgnoredAppOff, name))
+                            }
+                        }
+                        Button(L10n.t(.menuIgnoredAppsClear), role: .destructive) {
+                            model.clearIgnoredApps()
+                        }
+                        .controlSize(.small)
+                    }
                 }
             }
         }
@@ -162,7 +214,7 @@ struct AppearanceSettingsView: View {
                         get: { model.languagePreference },
                         set: { model.setLanguagePreference($0) }
                     )) {
-                        ForEach(AppLanguagePreference.allCases) { preference in
+                        ForEach(AppLanguagePreference.choosable) { preference in
                             Text(preference.displayName).tag(preference)
                         }
                     }
@@ -745,10 +797,10 @@ struct TilingSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
-            TileKitSectionCard(title: "Défauts de disposition") {
+            TileKitSectionCard(title: L10n.t(.layoutDefaultsTitle)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
                     HStack {
-                        Text("Écart \(Int(model.gap))")
+                        Text(L10n.t(.gapValue, Int(model.gap)))
                             .frame(width: 88, alignment: .leading)
                         Slider(
                             value: Binding(
@@ -760,7 +812,7 @@ struct TilingSettingsView: View {
                         )
                     }
                     HStack {
-                        Text(String(format: "Ratio %.2f", model.ratio))
+                        Text(L10n.t(.ratioValue, model.ratio))
                             .frame(width: 88, alignment: .leading)
                         Slider(
                             value: Binding(
@@ -771,18 +823,18 @@ struct TilingSettingsView: View {
                             step: 0.05
                         )
                     }
-                    Text("Appliqués aux nouvelles dispositions et au daemon pour le Space courant.")
+                    Text(L10n.t(.layoutDefaultsAppliedDetail))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
 
-            TileKitSectionCard(title: "État") {
+            TileKitSectionCard(title: L10n.t(.statusLabel)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
-                    LabeledContent("Politique") {
+                    LabeledContent(L10n.t(.policyLabel)) {
                         Text(UserFacingCopy.daemonPolicy(model.activePolicy))
                     }
-                    LabeledContent("Disposition") {
+                    LabeledContent(L10n.t(.layoutLabel)) {
                         Text(model.activeKind?.rawValue ?? "—")
                     }
                     Text(model.spaceSummary)
@@ -801,10 +853,10 @@ struct DesksSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
-            TileKitSectionCard(title: "Recettes") {
+            TileKitSectionCard(title: L10n.t(.recipesSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
                     if model.deskRecipes.recipes.isEmpty {
-                        Text("Aucune recette enregistrée.")
+                        Text(L10n.t(.noRecipes))
                             .foregroundStyle(TileKitTheme.textSecondary)
                     } else {
                         ForEach(model.deskRecipes.recipes) { recipe in
@@ -812,14 +864,21 @@ struct DesksSettingsView: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(recipe.name)
                                         .tkFont(.body, weight: .medium)
-                                    Text("\(recipe.layout) · \(recipe.mainApp ?? "frontmost") · \(recipe.slots.count) cellules")
+                                    Text(
+                                        L10n.t(
+                                            .recipeSummary,
+                                            recipe.layout,
+                                            recipe.mainApp ?? L10n.t(.frontmostShort),
+                                            recipe.slots.count
+                                        )
+                                    )
                                         .tkFont(.caption)
                                         .foregroundStyle(TileKitTheme.textSecondary)
                                 }
                                 Spacer()
-                                Button("Modifier") { model.openWorkspaceComposer(recipeID: recipe.id) }
-                                Button("Rappeler") { model.recallDeskRecipe(recipe) }
-                                Button("Supprimer", role: .destructive) { model.deleteDeskRecipe(recipe) }
+                                Button(L10n.t(.recipeEdit)) { model.openWorkspaceComposer(recipeID: recipe.id) }
+                                Button(L10n.t(.recipeRecall)) { model.recallDeskRecipe(recipe) }
+                                Button(L10n.t(.recipeDelete), role: .destructive) { model.deleteDeskRecipe(recipe) }
                             }
                             if recipe.id != model.deskRecipes.recipes.last?.id {
                                 Divider()
@@ -828,8 +887,8 @@ struct DesksSettingsView: View {
                     }
 
                     HStack {
-                        Button("Composer un bureau…") { model.openWorkspaceComposer() }
-                        Button("Enregistrer le Space courant") {
+                        Button(L10n.t(.composeDesk)) { model.openWorkspaceComposer() }
+                        Button(L10n.t(.saveCurrentSpace)) {
                             model.saveDeskRecipe(name: model.deskTitle)
                         }
                     }
@@ -846,12 +905,27 @@ struct ApplicationsSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
-            TileKitSectionCard(title: "Fenêtre principale") {
+            TileKitSectionCard(title: L10n.t(.mainWindowSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
-                    LabeledContent("Désignation actuelle") {
+                    LabeledContent(L10n.t(.mainWindowCurrent)) {
                         Text(model.mainAppLabel)
                     }
-                    Text("Change l’app principale depuis la roue (Tab) ou la grille (⌥↑↓). Les règles flottantes / excluses arriveront plus tard.")
+                    Picker(
+                        L10n.t(.mainSidePreference),
+                        selection: Binding(
+                            get: { model.mainSidePreference },
+                            set: { model.setMainSidePreference($0) }
+                        )
+                    ) {
+                        ForEach(MainSidePreference.allCases) { side in
+                            Text(side.displayName()).tag(side)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    Text(L10n.t(.mainSidePreferenceDetail))
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+                    Text(L10n.t(.mainWindowHint))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
@@ -867,36 +941,36 @@ struct PermissionsSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
-            TileKitSectionCard(title: "Accessibilité") {
+            TileKitSectionCard(title: L10n.t(.accessibilitySection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
                     HStack {
-                        Text("État")
+                        Text(L10n.t(.statusLabel))
                         Spacer()
                         if model.accessibilityTrusted {
-                            TileKitStatusPill(title: "Accordée", kind: .ok, symbol: "checkmark.seal.fill")
+                            TileKitStatusPill(title: L10n.t(.statusGranted), kind: .ok, symbol: "checkmark.seal.fill")
                         } else {
-                            TileKitStatusPill(title: "Requise", kind: .danger, symbol: "xmark.seal.fill")
+                            TileKitStatusPill(title: L10n.t(.statusRequired), kind: .danger, symbol: "xmark.seal.fill")
                         }
                     }
 
-                    Text("TileKit déplace les fenêtres via l’API Accessibilité. Sans cette autorisation, le tiling et les snaps restent inactifs.")
+                    Text(L10n.t(.accessibilityExplain))
                         .tkFont(.callout)
                         .foregroundStyle(TileKitTheme.textSecondary)
 
                     if !model.accessibilityTrusted {
                         TileKitCallout(
                             symbol: "exclamationmark.triangle",
-                            title: "Action requise",
-                            detail: "1) Ouvre Accessibilité et active TileKit (retire les doublons). 2) Quitte & relance — macOS n’applique souvent pas l’autorisation au processus déjà lancé.",
+                            title: L10n.t(.actionRequired),
+                            detail: L10n.t(.actionRequiredDetail),
                             tint: TileKitTheme.warn
                         )
                         HStack {
-                            Button("Ouvrir Accessibilité") { model.openAccessibilitySettings() }
-                            Button("Revérifier") { model.checkAccessibility(prompt: true) }
-                            Button("Quitter & relancer") { model.relaunchForAccessibility() }
+                            Button(L10n.t(.openAccessibility)) { model.openAccessibilitySettings() }
+                            Button(L10n.t(.recheck)) { model.checkAccessibility(prompt: true) }
+                            Button(L10n.t(.quitRelaunch)) { model.relaunchForAccessibility() }
                         }
                     } else {
-                        Button("Revérifier") { model.checkAccessibility(prompt: false) }
+                        Button(L10n.t(.recheck)) { model.checkAccessibility(prompt: false) }
                             .controlSize(.small)
                     }
                 }
@@ -912,38 +986,38 @@ struct DiagnosticsSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
-            TileKitSectionCard(title: "Daemon") {
+            TileKitSectionCard(title: L10n.t(.daemonSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceM) {
                     HStack {
-                        Text("État")
+                        Text(L10n.t(.statusLabel))
                         Spacer()
                         TileKitStatusPill(
-                            title: model.daemonRunning ? "En cours" : "Arrêté",
+                            title: model.daemonRunning ? L10n.t(.daemonRunning) : L10n.t(.daemonStoppedShort),
                             kind: model.daemonRunning ? .ok : .warn,
                             symbol: model.daemonRunning ? "bolt.horizontal.circle.fill" : "bolt.horizontal.circle"
                         )
                     }
                     HStack {
-                        Button("Démarrer") { model.ensureDaemon() }
-                        Button("Arrêter") { model.stopDaemon() }
-                        Button("Actualiser") { model.refresh(force: true) }
+                        Button(L10n.t(.start)) { model.ensureDaemon() }
+                        Button(L10n.t(.stop)) { model.stopDaemon() }
+                        Button(L10n.t(.refresh)) { model.refresh(force: true) }
                     }
-                    Text("Version \(TileKitVersion.string)")
+                    Text(L10n.t(.versionFormat, TileKitVersion.string))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }
             }
 
-            TileKitSectionCard(title: "Sécurité clavier") {
+            TileKitSectionCard(title: L10n.t(.keyboardSecuritySection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
                     Toggle(
-                        "Suspendre toute interception (urgence)",
+                        L10n.t(.suspendInterception),
                         isOn: Binding(
                             get: { model.inputInterceptionSuspended },
                             set: { InputInterceptionController.shared.setSuspended($0) }
                         )
                     )
-                    Text("Coupe le tap ⌃⌥, le hotkey ⌃⌥T et le bouton vert. Utile si un caractère semble bloqué.")
+                    Text(L10n.t(.suspendInterceptionDetail))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                     if !ModifierHoldMonitor.shared.isEnabled, let err = ModifierHoldMonitor.shared.lastError {
@@ -954,13 +1028,13 @@ struct DiagnosticsSettingsView: View {
                 }
             }
 
-            TileKitSectionCard(title: "Informations") {
+            TileKitSectionCard(title: L10n.t(.infoSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
-                    LabeledContent("Ligne d’état") {
+                    LabeledContent(L10n.t(.statusLine)) {
                         Text(model.spaceSummary)
                             .lineLimit(2)
                     }
-                    Button("Copier le diagnostic") {
+                    Button(L10n.t(.copyDiagnostic)) {
                         let text = """
                         TileKit \(TileKitVersion.string)
                         Accessibility: \(model.accessibilityTrusted)
@@ -972,7 +1046,7 @@ struct DiagnosticsSettingsView: View {
                         """
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(text, forType: .string)
-                        model.lastMessage = "Diagnostic copié"
+                        model.lastMessage = L10n.t(.diagnosticCopied)
                     }
                 }
             }
@@ -1001,9 +1075,9 @@ struct AboutSettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("TileKit")
                         .tkFont(.title, weight: .semibold)
-                    Text("Version \(TileKitVersion.string)")
+                    Text(L10n.t(.versionFormat, TileKitVersion.string))
                         .foregroundStyle(TileKitTheme.textSecondary)
-                    Text("Gestionnaire de fenêtres natif pour macOS — tiling dynamique, roue et bureaux.")
+                    Text(L10n.t(.aboutTagline))
                         .tkFont(.callout)
                         .foregroundStyle(TileKitTheme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -1015,7 +1089,7 @@ struct AboutSettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("MIT License")
                             .tkFont(.body, weight: .medium)
-                        Text("© 2026 Didier Botella")
+                        Text(L10n.t(.aboutCopyright))
                             .foregroundStyle(TileKitTheme.textSecondary)
                         Text("didierbotella@duck.com")
                             .tkFont(.caption)
@@ -1034,11 +1108,11 @@ struct AboutSettingsView: View {
                 }
             }
 
-            TileKitSectionCard(title: "Aide") {
+            TileKitSectionCard(title: L10n.t(.aboutHelp)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
-                    Button("Afficher les raccourcis…") { model.showDiscoverySheet = true }
+                    Button(L10n.t(.showShortcuts)) { model.showDiscoverySheet = true }
                         .keyboardShortcut("/", modifiers: .command)
-                    Text("Pas de télémétrie ni de compte.")
+                    Text(L10n.t(.aboutNoTelemetry))
                         .tkFont(.caption)
                         .foregroundStyle(TileKitTheme.textSecondary)
                 }

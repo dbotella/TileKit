@@ -35,12 +35,20 @@ public struct PlacementMenuGroup: Equatable, Sendable {
 
 /// Stable Rectangle-style grouping for the native placement menus.
 public enum PlacementMenuModel {
-    public static let placeWindowGroups: [PlacementMenuGroup] = [
+    /// Fixed reference sections — never re-ranked by context (main menu does suggestions).
+    public static let referenceSections: [PlacementMenuGroup] = [
         PlacementMenuGroup(kind: .halves, actions: [.leftHalf, .rightHalf, .topHalf, .bottomHalf]),
         PlacementMenuGroup(kind: .corners, actions: [.topLeft, .topRight, .bottomLeft, .bottomRight]),
         PlacementMenuGroup(kind: .thirds, actions: [.firstThird, .centerThird, .lastThird]),
         PlacementMenuGroup(kind: .size, actions: [.maximize, .center]),
     ]
+
+    /// Legacy alias used by older call sites.
+    public static var placeWindowGroups: [PlacementMenuGroup] { referenceSections }
+
+    public static var referenceFlatActions: [PlacementAction] {
+        referenceSections.flatMap(\.actions)
+    }
 
     public static let paveWindowActions: [PlacementAction] = [.tileColumns, .tileRows, .tileAll]
 }

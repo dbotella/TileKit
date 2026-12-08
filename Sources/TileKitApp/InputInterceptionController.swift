@@ -30,14 +30,39 @@ final class InputInterceptionController {
         setSuspended(!isSuspended)
     }
 
-    /// Re-bind taps after wake or Accessibility re-grant (unless suspended).
+    /// Re-bind taps after wake or Accessibility re-grant (unless suspended / master off).
     func resumeIfAllowed() {
         guard !InputInterceptionSettings.isSuspended else { return }
+        guard MasterEnableSettings.isEnabled() else { return }
         LayoutWheelController.shared.startMonitor()
         if model?.greenButtonMaximizeEnabled == true {
             GreenButtonInterceptor.shared.setEnabled(true)
         }
         _ = HotkeyMonitor.shared.start()
+    }
+
+    /// LockIME-style master enable — stops automation without the emergency suspend flag.
+    func setMasterEnabled(_ enabled: Bool, announce: Bool = true) {
+        MasterEnableSettings.setEnabled(enabled)
+        model?.masterEnabled = enabled
+        if enabled {
+            if !InputInterceptionSettings.isSuspended {
+                resumeIfAllowed()
+            }
+            if announce {
+                model?.lastMessage = L10n.t(.masterEnabledOn)
+            }
+        } else {
+            LayoutWheelController.shared.stopMonitor()
+            GreenButtonInterceptor.shared.stop()
+            HotkeyMonitor.shared.stop()
+            if announce {
+                model?.lastMessage = L10n.t(.masterEnabledOff)
+                model?.hotkeyStatus = L10n.t(.menuDisabledShort)
+            }
+        }
+        model?.refreshHotkeyStatusChip()
+        model?.reloadMenuBarIcon()
     }
 
     private func applySuspendedState(_ suspended: Bool, announce: Bool) {
@@ -47,13 +72,13 @@ final class InputInterceptionController {
             GreenButtonInterceptor.shared.stop()
             HotkeyMonitor.shared.stop()
             if announce {
-                model?.lastMessage = "Interception clavier suspendue — ⌃⌥ et taps off"
+                model?.lastMessage = L10n.t(.interceptionSuspended)
                 model?.hotkeyStatus = "suspendu"
             }
         } else {
             resumeIfAllowed() // includes Carbon ⌃⌥T backup via HotkeyMonitor
             if announce {
-                model?.lastMessage = "Interception clavier rétablie"
+                model?.lastMessage = L10n.t(.interceptionResumed)
                 model?.refreshHotkeyStatusChip()
             }
         }
@@ -72,7 +97,7 @@ final class InputInterceptionController {
                     ModifierHoldMonitor.shared.postSystemEvent(.sleep)
                     LayoutWheelController.shared.stopMonitor()
                     GreenButtonInterceptor.shared.stop()
-                    self?.model?.lastMessage = "Veille — taps suspendus temporairement"
+                    self?.model?.lastMessage = L10n.t(.idleSuspended)
                 }
             }
         }
@@ -85,7 +110,7 @@ final class InputInterceptionController {
                 Task { @MainActor in
                     ModifierHoldMonitor.shared.postSystemEvent(.wake)
                     self?.resumeIfAllowed()
-                    self?.model?.lastMessage = "Réveil — taps rétablis"
+                    self?.model?.lastMessage = L10n.t(.idleResumed)
                 }
             }
         }

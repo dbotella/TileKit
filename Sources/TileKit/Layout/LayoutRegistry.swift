@@ -116,7 +116,7 @@ public enum LayoutRegistry {
             return LayoutDescriptor(
                 id: kind.rawValue,
                 displayName: "⅔ left",
-                summary: "Primary takes two-thirds on the left",
+                summary: "Primary pane ⅔ on the left; stack on the right",
                 kind: kind,
                 parameters: [.gap, .padding],
                 supportedPolicies: [.once, .dynamic],
@@ -127,7 +127,29 @@ public enum LayoutRegistry {
             return LayoutDescriptor(
                 id: kind.rawValue,
                 displayName: "⅔ right",
-                summary: "Primary takes two-thirds on the right",
+                summary: "Primary pane ⅔ on the right; stack on the left",
+                kind: kind,
+                parameters: [.gap, .padding],
+                supportedPolicies: [.once, .dynamic],
+                supportsDynamicTopology: false,
+                mutatesWindows: true
+            )
+        case .halfLeft:
+            return LayoutDescriptor(
+                id: kind.rawValue,
+                displayName: "½ left",
+                summary: "Primary pane ½ on the left; stack on the right",
+                kind: kind,
+                parameters: [.gap, .padding],
+                supportedPolicies: [.once, .dynamic],
+                supportsDynamicTopology: false,
+                mutatesWindows: true
+            )
+        case .halfRight:
+            return LayoutDescriptor(
+                id: kind.rawValue,
+                displayName: "½ right",
+                summary: "Primary pane ½ on the right; stack on the left",
                 kind: kind,
                 parameters: [.gap, .padding],
                 supportedPolicies: [.once, .dynamic],
@@ -138,7 +160,18 @@ public enum LayoutRegistry {
             return LayoutDescriptor(
                 id: kind.rawValue,
                 displayName: "Quarters",
-                summary: "Two-column packing (2×2 when four windows)",
+                summary: "True 2×2 grid (four equal cells)",
+                kind: kind,
+                parameters: [.gap, .padding],
+                supportedPolicies: [.once, .dynamic],
+                supportsDynamicTopology: false,
+                mutatesWindows: true
+            )
+        case .quartersRight:
+            return LayoutDescriptor(
+                id: kind.rawValue,
+                displayName: "Quarters right",
+                summary: "Legacy two-column packing; leftovers on the right (CLI)",
                 kind: kind,
                 parameters: [.gap, .padding],
                 supportedPolicies: [.once, .dynamic],

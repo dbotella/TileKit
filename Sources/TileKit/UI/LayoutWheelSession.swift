@@ -62,7 +62,8 @@ public struct LayoutWheelSession: Equatable, Sendable {
         deadZoneRadius: Double = 48,
         refineRadius: Double? = nil,
         availableMains: [String] = [],
-        preferredMain: String? = nil
+        preferredMain: String? = nil,
+        preferredEdge: LayoutEdge = .left
     ) {
         self.suggestions = suggestions
         self.baseRatio = min(0.9, max(0.1, ratio))
@@ -71,7 +72,7 @@ public struct LayoutWheelSession: Equatable, Sendable {
         self.layer = .organization
         self.deadZoneRadius = deadZoneRadius
         self.refineRadius = refineRadius ?? (deadZoneRadius * 2.4)
-        self.mainEdge = .left
+        self.mainEdge = preferredEdge
         self.equalAxis = .horizontal
         self.gridColumns = 2
         self.availableMains = availableMains

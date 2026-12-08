@@ -73,7 +73,13 @@ public enum LayoutEngine {
             }
         case .grid:
             if let columns = intent.columns, columns > 0 {
-                rects = fixedColumns(in: usable, columnCount: columns, count: ordered.count, gap: config.gap)
+                rects = fixedColumns(
+                    in: usable,
+                    columnCount: columns,
+                    count: ordered.count,
+                    gap: config.gap,
+                    fill: intent.columnFill ?? .leading
+                )
             } else {
                 rects = grid(in: usable, count: ordered.count, gap: config.gap)
             }
@@ -238,14 +244,23 @@ public enum LayoutEngine {
         in area: LayoutRect,
         columnCount: Int,
         count: Int,
-        gap: Double
+        gap: Double,
+        fill: LayoutColumnFill = .leading
     ) -> [LayoutRect] {
         guard count > 0 else { return [] }
         let cols = min(max(1, columnCount), count)
         let colRects = columns(in: area, count: cols, gap: gap)
         var sizes = Array(repeating: count / cols, count: cols)
-        for index in 0..<(count % cols) {
-            sizes[index] += 1
+        let remainder = count % cols
+        switch fill {
+        case .leading:
+            for index in 0..<remainder {
+                sizes[index] += 1
+            }
+        case .trailing:
+            for index in 0..<remainder {
+                sizes[cols - 1 - index] += 1
+            }
         }
         var frames: [LayoutRect] = []
         frames.reserveCapacity(count)

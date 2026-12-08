@@ -167,7 +167,8 @@ final class LayoutWheelController {
             suggestions: intents,
             ratio: model.ratio,
             availableMains: bootstrap.mains,
-            preferredMain: bootstrap.preferred
+            preferredMain: bootstrap.preferred,
+            preferredEdge: model.resolvedMainEdge
         )
         session = wheel
         keyChrome = WheelKeyboardLayout.currentChrome()
@@ -273,7 +274,7 @@ final class LayoutWheelController {
         let placement = PlacementAction.from(snap: action)
         guard model.isPlacementEnabled(placement) else { return }
         guard !model.isBusy else {
-            model.lastMessage = "Opération déjà en cours — snap ignoré"
+            model.lastMessage = L10n.t(.operationInProgress)
             return
         }
         guard model.accessibilityTrusted else {
@@ -387,7 +388,8 @@ final class LayoutWheelController {
             suggestions: model.suggestedIntents.map(\.intent),
             ratio: model.ratio,
             availableMains: bootstrap.mains,
-            preferredMain: bootstrap.preferred
+            preferredMain: bootstrap.preferred,
+            preferredEdge: model.resolvedMainEdge
         )
         wheel.select(sector)
         session = wheel

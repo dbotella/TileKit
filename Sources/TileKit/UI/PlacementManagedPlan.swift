@@ -16,9 +16,11 @@ public enum PlacementManagedPlan {
         case .topLeft, .topRight, .bottomLeft, .bottomRight:
             return nil
         case .left:
-            return .layout(kind: .mainLeft, ratio: target.ratio ?? 0.5)
+            let ratio = target.ratio ?? 0.5
+            return .layout(kind: Self.mainKind(edge: .left, ratio: ratio), ratio: ratio)
         case .right:
-            return .layout(kind: .mainRight, ratio: target.ratio ?? 0.5)
+            let ratio = target.ratio ?? 0.5
+            return .layout(kind: Self.mainKind(edge: .right, ratio: ratio), ratio: ratio)
         case .top:
             return .layout(kind: .mainTop, ratio: target.ratio ?? 0.5)
         case .bottom:
@@ -28,6 +30,23 @@ public enum PlacementManagedPlan {
                 return .layout(kind: .monocle, ratio: nil)
             }
             return .layout(kind: .centerMain, ratio: 0.6)
+        }
+    }
+
+    private static func mainKind(edge: LayoutEdge, ratio: Double) -> LayoutKind {
+        switch edge {
+        case .left:
+            if abs(ratio - 0.5) < 0.02 { return .halfLeft }
+            if abs(ratio - (2.0 / 3.0)) < 0.02 { return .twoThirdsLeft }
+            return .mainLeft
+        case .right:
+            if abs(ratio - 0.5) < 0.02 { return .halfRight }
+            if abs(ratio - (2.0 / 3.0)) < 0.02 { return .twoThirdsRight }
+            return .mainRight
+        case .top:
+            return .mainTop
+        case .bottom:
+            return .mainBottom
         }
     }
 }

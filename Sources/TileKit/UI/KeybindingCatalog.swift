@@ -243,10 +243,14 @@ public enum KeybindingCatalog {
     }
 
     /// Compact footer for the selector when a primary-pane layout is focused.
-    public static func selectorHint(usesPrimaryPane: Bool, chrome: WheelKeyChrome = .azerty) -> String {
+    public static func selectorHint(
+        usesPrimaryPane: Bool,
+        chrome: WheelKeyChrome = .azerty,
+        language: TileKitLanguage = AppLanguageStore.resolved()
+    ) -> String {
         if usesPrimaryPane {
-            return "⌥↑↓ app · ⌥←→ bord · R % · ⏎ · ? aide"
+            return L10n.t(.selectorHintPrimary, language: language)
         }
-        return "1–3 suggestions · R % · ⏎ · ? aide · \(chrome.homeRow) dans la roue"
+        return L10n.t(.selectorHintGeneral, chrome.homeRow, language: language)
     }
 }

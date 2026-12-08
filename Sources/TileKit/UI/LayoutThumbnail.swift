@@ -67,7 +67,7 @@ public struct LayoutThumbnail: Equatable, Sendable {
             windowCount: windowCount,
             config: config
         )
-        let cells = plan.orderedIDs.compactMap { id -> LayoutRect? in
+        var cells = plan.orderedIDs.compactMap { id -> LayoutRect? in
             guard let frame = plan.frames[id], workArea.width > 0, workArea.height > 0 else {
                 return nil
             }
@@ -77,6 +77,19 @@ public struct LayoutThumbnail: Equatable, Sendable {
                 width: frame.width / workArea.width,
                 height: frame.height / workArea.height
             )
+        }
+        // Focus layouts often fill the work area — inset so the glyph plate stays visible
+        // (otherwise the tile reads as a solid black rectangle).
+        if kind == .monocle || kind == .stack, !cells.isEmpty {
+            let inset = 0.10
+            cells = cells.map { cell in
+                LayoutRect(
+                    x: inset + cell.x * (1 - inset * 2),
+                    y: inset + cell.y * (1 - inset * 2),
+                    width: max(0.08, cell.width * (1 - inset * 2)),
+                    height: max(0.08, cell.height * (1 - inset * 2))
+                )
+            }
         }
         return LayoutThumbnail(kind: kind, cells: cells, mutatesWindows: true)
     }

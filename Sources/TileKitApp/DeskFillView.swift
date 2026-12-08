@@ -13,22 +13,29 @@ struct DeskFillView: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Remplir le bureau")
+                    Text(L10n.t(.deskFillTitle))
                         .tkFont(.title3, weight: .semibold)
                     if let fill {
-                        Text("\(fill.kind.displayName) · case \(fill.focusCell + 1)/\(fill.cellCount)")
+                        Text(
+                            L10n.t(
+                                .deskFillProgress,
+                                fill.kind.displayName,
+                                fill.focusCell + 1,
+                                fill.cellCount
+                            )
+                        )
                             .tkFont(.caption)
                             .foregroundStyle(TileKitTheme.textSecondary)
                     }
                 }
                 Spacer()
-                Button("Fermer") { model.dismissDeskFill() }
+                Button(L10n.t(.close)) { model.dismissDeskFill() }
                     .keyboardShortcut(.cancelAction)
             }
 
             if let fill {
                 cellStrip(fill)
-                Text("Fenêtres disponibles")
+                Text(L10n.t(.deskFillAvailable))
                     .tkFont(.caption, weight: .semibold)
                     .foregroundStyle(TileKitTheme.textSecondary)
                 LazyVGrid(
@@ -59,19 +66,19 @@ struct DeskFillView: View {
                 }
 
                 HStack {
-                    Button("Passer") { skip() }
+                    Button(L10n.t(.skip)) { skip() }
                         .disabled(model.isBusy)
-                    TextField("Nommer le desk (optionnel)", text: $saveName)
+                    TextField(L10n.t(.nameDeskOptional), text: $saveName)
                         .textFieldStyle(.roundedBorder)
                     Spacer()
-                    Button("Appliquer") {
+                    Button(L10n.t(.applyAction)) {
                         Task { await model.applyDeskFill(saveAs: saveName.isEmpty ? nil : saveName) }
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.isBusy || (fill.orderedWindowIDs.isEmpty))
                 }
             } else {
-                Text("Aucune session de remplissage.")
+                Text(L10n.t(.deskFillNoSession))
                     .foregroundStyle(TileKitTheme.textSecondary)
             }
         }

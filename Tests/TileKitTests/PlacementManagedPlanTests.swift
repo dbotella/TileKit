@@ -20,10 +20,10 @@ struct PlacementManagedPlanTests {
     @Test("cardinals map to main-* with size ratio")
     func cardinals() {
         let leftHalf = PlacementCompassTarget(slot: .left, sizeIndex: 0)
-        #expect(PlacementManagedPlan.resolve(leftHalf) == .layout(kind: .mainLeft, ratio: 0.5))
+        #expect(PlacementManagedPlan.resolve(leftHalf) == .layout(kind: .halfLeft, ratio: 0.5))
 
         let rightTwoThirds = PlacementCompassTarget(slot: .right, sizeIndex: 1)
-        #expect(PlacementManagedPlan.resolve(rightTwoThirds) == .layout(kind: .mainRight, ratio: 2.0 / 3.0))
+        #expect(PlacementManagedPlan.resolve(rightTwoThirds) == .layout(kind: .twoThirdsRight, ratio: 2.0 / 3.0))
 
         let topThird = PlacementCompassTarget(slot: .top, sizeIndex: 2)
         #expect(PlacementManagedPlan.resolve(topThird) == .layout(kind: .mainTop, ratio: 1.0 / 3.0))

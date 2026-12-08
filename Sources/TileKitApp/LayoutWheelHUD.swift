@@ -104,7 +104,7 @@ struct LayoutWheelHUDView: View {
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                     if !session.followsRecommendation, let reco = session.recommendationLabel {
-                        Text("Suggestion : \(reco) — relâche pour appliquer ton choix")
+                        Text(L10n.t(.wheelSuggestionOverride, reco))
                             .font(.caption.weight(.medium))
                             .foregroundStyle(theme.textSecondary)
                             .multilineTextAlignment(.center)
@@ -151,7 +151,7 @@ struct LayoutWheelHUDView: View {
             .frame(width: compact ? 240 : 320, height: compact ? 240 : 320)
 
             if !compact, session.layer == .refine {
-                Text("Niveau 2 — vise le bord · rapprocher = types")
+                Text(L10n.t(.wheelLevel2Hint))
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(theme.selection)
             }
@@ -205,13 +205,13 @@ struct LayoutWheelHUDView: View {
 
     private var idleHelpBlock: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Aide (maintenir sans bouger)")
+            Text(L10n.t(.wheelIdleHelpTitle))
                 .font(.caption.weight(.bold))
-            Text("1) Types sur les pétales · 2) Plus loin = bord/refine · 3) Relâcher applique")
+            Text(L10n.t(.wheelIdleHelpStep1))
                 .font(.caption2)
-            Text("Expert : flick avant 0,4 s · Esc annule · Tab change l’app")
+            Text(L10n.t(.wheelIdleHelpStep2))
                 .font(.caption2)
-            Text("P = coup d’œil · X = dessiner · ⇧molette = historique · coin = ancre")
+            Text(L10n.t(.wheelIdleHelpStep3))
                 .font(.caption2)
         }
         .foregroundStyle(theme.text)

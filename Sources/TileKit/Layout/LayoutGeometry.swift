@@ -65,7 +65,13 @@ public enum LayoutKind: String, CaseIterable, Sendable, Codable {
     case thirds
     case twoThirdsLeft = "two-thirds-left"
     case twoThirdsRight = "two-thirds-right"
+    /// Main pane at ½ — same family as two-thirds, balanced ratio.
+    case halfLeft = "half-left"
+    case halfRight = "half-right"
     case quarters
+    /// CLI / legacy: two-column packing with leftovers on the right. Not shown in UI catalogs.
+    case quartersRight = "quarters-right"
+    /// Main pane at the session `mainRatio` (often ⅗) — wheel / R cycle, not a menu row.
     case mainLeft = "main-left"
     case mainRight = "main-right"
     case mainTop = "main-top"
@@ -82,12 +88,24 @@ public enum LayoutKind: String, CaseIterable, Sendable, Codable {
     public var category: LayoutCategory {
         switch self {
         case .bsp: return .topology
-        case .grid, .quarters: return .grid
-        case .columns, .rows, .thirds, .twoThirdsLeft, .twoThirdsRight: return .split
-        case .mainLeft, .mainRight, .mainTop, .mainBottom, .centerMain, .sidebarLeft, .sidebarRight, .topBanner:
+        case .grid, .quarters, .quartersRight: return .grid
+        case .columns, .rows, .thirds: return .split
+        case .halfLeft, .halfRight, .twoThirdsLeft, .twoThirdsRight,
+             .mainLeft, .mainRight, .mainTop, .mainBottom, .centerMain,
+             .sidebarLeft, .sidebarRight, .topBanner:
             return .main
         case .stack, .monocle: return .focus
         case .float, .unmanaged: return .free
+        }
+    }
+
+    /// Shown in the ⌃⌥T selector grid (excludes session-ratio mains and legacy quarters-right).
+    public var appearsInSelectorCatalog: Bool {
+        switch self {
+        case .mainLeft, .mainRight, .quartersRight:
+            return false
+        default:
+            return true
         }
     }
 

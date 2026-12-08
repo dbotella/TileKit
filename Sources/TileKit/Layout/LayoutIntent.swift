@@ -34,6 +34,14 @@ public enum LayoutFreeMode: String, Sendable, Equatable, Codable, CaseIterable {
     case unmanaged
 }
 
+/// Where leftover windows go when a fixed column count does not divide evenly.
+public enum LayoutColumnFill: String, Sendable, Equatable, Codable, CaseIterable {
+    /// Extra windows pack into the left columns first (current Quarters default).
+    case leading
+    /// Extra windows pack into the right columns first (mirror).
+    case trailing
+}
+
 /// Parametric layout choice. Stable `LayoutKind` ids remain aliases of exact intents.
 public struct LayoutIntent: Equatable, Sendable, Codable {
     public var structure: LayoutStructure
@@ -41,6 +49,7 @@ public struct LayoutIntent: Equatable, Sendable, Codable {
     public var axis: LayoutAxis?
     public var ratio: Double?
     public var columns: Int?
+    public var columnFill: LayoutColumnFill?
     public var focusMode: LayoutFocusMode?
     public var freeMode: LayoutFreeMode?
     public var mainApp: String?
@@ -51,6 +60,7 @@ public struct LayoutIntent: Equatable, Sendable, Codable {
         axis: LayoutAxis? = nil,
         ratio: Double? = nil,
         columns: Int? = nil,
+        columnFill: LayoutColumnFill? = nil,
         focusMode: LayoutFocusMode? = nil,
         freeMode: LayoutFreeMode? = nil,
         mainApp: String? = nil
@@ -60,6 +70,7 @@ public struct LayoutIntent: Equatable, Sendable, Codable {
         self.axis = axis
         self.ratio = ratio.map { min(0.9, max(0.1, $0)) }
         self.columns = columns
+        self.columnFill = columnFill
         self.focusMode = focusMode
         self.freeMode = freeMode
         self.mainApp = mainApp
@@ -79,8 +90,15 @@ public struct LayoutIntent: Equatable, Sendable, Codable {
         LayoutIntent(structure: .equal, axis: axis, columns: columns)
     }
 
-    public static func grid(columns: Int? = nil) -> LayoutIntent {
-        LayoutIntent(structure: .grid, columns: columns)
+    public static func grid(
+        columns: Int? = nil,
+        columnFill: LayoutColumnFill = .leading
+    ) -> LayoutIntent {
+        LayoutIntent(
+            structure: .grid,
+            columns: columns,
+            columnFill: columnFill == .leading ? nil : columnFill
+        )
     }
 
     public static func bsp(ratio: Double? = nil) -> LayoutIntent {
@@ -133,6 +151,8 @@ public struct LayoutIntent: Equatable, Sendable, Codable {
         case .mainBottom: return .main(edge: .bottom, ratio: config.mainRatio)
         case .twoThirdsLeft: return .main(edge: .left, ratio: 2.0 / 3.0)
         case .twoThirdsRight: return .main(edge: .right, ratio: 2.0 / 3.0)
+        case .halfLeft: return .main(edge: .left, ratio: 0.5)
+        case .halfRight: return .main(edge: .right, ratio: 0.5)
         case .sidebarLeft: return .main(edge: .left, ratio: 0.22)
         case .sidebarRight: return .main(edge: .right, ratio: 0.22)
         case .topBanner: return .main(edge: .top, ratio: 0.28)
@@ -140,7 +160,8 @@ public struct LayoutIntent: Equatable, Sendable, Codable {
         case .columns: return .equal(axis: .horizontal)
         case .rows: return .equal(axis: .vertical)
         case .thirds: return .equal(axis: .horizontal, columns: 3)
-        case .quarters: return .grid(columns: 2)
+        case .quarters: return .grid(columns: 2, columnFill: .leading)
+        case .quartersRight: return .grid(columns: 2, columnFill: .trailing)
         case .grid: return .grid(columns: nil)
         case .bsp: return .bsp(ratio: config.mainRatio)
         case .stack: return .focus(.stack)
@@ -167,8 +188,8 @@ public struct LayoutIntent: Equatable, Sendable, Codable {
         case .main:
             guard let edge else { return .bsp }
             let candidates: [(LayoutKind, Double)] = [
-                (.mainLeft, config.mainRatio), (.twoThirdsLeft, 2.0 / 3.0), (.sidebarLeft, 0.22),
-                (.mainRight, config.mainRatio), (.twoThirdsRight, 2.0 / 3.0), (.sidebarRight, 0.22),
+                (.halfLeft, 0.5), (.twoThirdsLeft, 2.0 / 3.0), (.mainLeft, config.mainRatio), (.sidebarLeft, 0.22),
+                (.halfRight, 0.5), (.twoThirdsRight, 2.0 / 3.0), (.mainRight, config.mainRatio), (.sidebarRight, 0.22),
                 (.mainTop, config.mainRatio), (.topBanner, 0.28),
                 (.mainBottom, config.mainRatio),
             ].filter { Self.from(kind: $0.0, config: config).edge == edge }
@@ -179,7 +200,11 @@ public struct LayoutIntent: Equatable, Sendable, Codable {
         case .equal:
             if columns == 3 { return .thirds }
             return axis == .vertical ? .rows : .columns
-        case .grid: return columns == 2 ? .quarters : .grid
+        case .grid:
+            if columns == 2 {
+                return columnFill == .trailing ? .quartersRight : .quarters
+            }
+            return .grid
         case .bsp: return .bsp
         case .focus: return focusMode == .monocle ? .monocle : .stack
         case .free: return freeMode == .unmanaged ? .unmanaged : .float
@@ -200,6 +225,7 @@ public struct LayoutIntent: Equatable, Sendable, Codable {
         guard edge == other.edge else { return false }
         guard axis == other.axis else { return false }
         guard columns == other.columns else { return false }
+        guard (columnFill ?? .leading) == (other.columnFill ?? .leading) else { return false }
         guard focusMode == other.focusMode else { return false }
         guard freeMode == other.freeMode else { return false }
         switch (ratio, other.ratio) {
@@ -229,9 +255,12 @@ public struct LayoutIntent: Equatable, Sendable, Codable {
                 ? L10n.t(.intentEqualRows, language: language)
                 : L10n.t(.intentEqualColumns, language: language)
         case .grid:
-            return columns == 2
-                ? L10n.t(.intentQuarters, language: language)
-                : L10n.t(.intentGrid, language: language)
+            if columns == 2 {
+                return columnFill == .trailing
+                    ? L10n.t(.layoutQuartersRight, language: language)
+                    : L10n.t(.intentQuarters, language: language)
+            }
+            return L10n.t(.intentGrid, language: language)
         case .bsp:
             return L10n.t(.intentBSP, language: language)
         case .focus:

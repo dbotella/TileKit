@@ -26,9 +26,11 @@ I wanted yabai-class layouts without a SIP-off workflow, and snappy placement wh
 ## See it
 
 <p align="center">
-  <img src="docs/media/selector.png" alt="Layout selector — choose a tiling layout for the current Space" width="780" />
+  <img src="docs/media/menu.png" alt="Menu bar — desk header, tiling suggestions, and placement for the current window" width="360" />
+  &nbsp;
+  <img src="docs/media/selector.png" alt="Layout selector — choose a tiling layout for the current Space" width="420" />
   <br />
-  <em>Layout selector (⌃⌥T) — pick a layout for this Space only</em>
+  <em>Menu bar · Layout selector (⌃⌥T)</em>
 </p>
 
 | Hold | What you get |
@@ -37,7 +39,7 @@ I wanted yabai-class layouts without a SIP-off workflow, and snappy placement wh
 | **⌃⌥⇧** | **Placement compass** — park *one* window (halves, thirds, quarters, …) |
 | **⌃⌥T** | Floating layout selector |
 
-Also: `tilectl` CLI · `tilekitd` daemon · menu bar · Settings (French / English). Stop tiling on the current Space is available as **⌃⌥O** (same as `tilectl off` — undo restores the previous snapshot).
+Also: `tilectl` CLI · `tilekitd` daemon · menu bar · Settings (French / English / Español / Português). Stop tiling on the current Space is available as **⌃⌥O** (same as `tilectl off` — undo restores the previous snapshot).
 
 <p align="center">
   <img src="docs/media/settings.png" alt="Settings — usage profiles Placement / Tiling / Both" width="360" />

@@ -144,21 +144,14 @@ public enum RectangleSnap {
         }
     }
 
-    public static func displayLabel(for action: RectangleSnapAction) -> String {
-        switch action {
-        case .leftHalf: return "Moitié gauche"
-        case .rightHalf: return "Moitié droite"
-        case .topHalf: return "Moitié haut"
-        case .bottomHalf: return "Moitié bas"
-        case .maximize: return "Plein écran"
-        case .center: return "Centrer"
-        case .topLeft: return "Quart HG"
-        case .topRight: return "Quart HD"
-        case .bottomLeft: return "Quart BG"
-        case .bottomRight: return "Quart BD"
-        case .firstThird: return "Tiers gauche"
-        case .centerThird: return "Tiers centre"
-        case .lastThird: return "Tiers droit"
-        }
+    public static func displayLabel(
+        for action: RectangleSnapAction,
+        language: TileKitLanguage = AppLanguageStore.resolved()
+    ) -> String {
+        L10n.keybindingAction(
+            "placement.\(action.rawValue)",
+            chrome: .qwerty,
+            language: language
+        )
     }
 }

@@ -95,7 +95,7 @@ struct WorkspaceComposerView: View {
 
     private var header: some View {
         HStack {
-            Text(isNew ? "Nouvelle recette de bureau" : "Modifier la recette")
+            Text(isNew ? L10n.t(.composerNewRecipe) : L10n.t(.composerEditRecipe))
                 .tkFont(.title3, weight: .semibold)
             Spacer()
             Button(L10n.t(.close)) { dismiss() }
@@ -271,7 +271,7 @@ struct WorkspaceComposerView: View {
         HStack {
             if !isNew {
                 Button(L10n.t(.duplicate)) {
-                    model.duplicateDeskRecipe(draft, as: "\(draft.name) copie")
+                    model.duplicateDeskRecipe(draft, as: L10n.t(.composerDuplicateName, draft.name))
                 }
                 Button(L10n.t(.recipeDelete), role: .destructive) {
                     model.deleteDeskRecipe(draft)
@@ -279,13 +279,13 @@ struct WorkspaceComposerView: View {
                 }
             }
             Spacer()
-            Button("Enregistrer") {
+            Button(L10n.t(.saveAction)) {
                 ensureSlots()
                 model.saveComposerRecipe(draft)
                 isNew = false
             }
             .keyboardShortcut("s", modifiers: .command)
-            Button("Appliquer") {
+            Button(L10n.t(.applyAction)) {
                 ensureSlots()
                 model.saveComposerRecipe(draft)
                 model.recallDeskRecipe(draft)

@@ -32,6 +32,12 @@ final class ModifierHoldMonitor: @unchecked Sendable {
     var onStopTiling: (() -> Void)?
     var onCornerDragDwell: (() -> Void)?
 
+    /// Edge drag-snap (Windows / Rectangle style) — main-thread sinks only.
+    var onEdgeSnapPreview: ((EdgeSnapZone, LayoutRect) -> Void)?
+    var onEdgeSnapHidePreview: (() -> Void)?
+    var onEdgeSnapApply: ((UInt32, EdgeSnapZone, LayoutRect) -> Void)?
+    var onEdgeSnapAssist: ((UInt32, EdgeSnapZone) -> Void)?
+
     var onPlacementHoldBegan: (() -> Void)?
     var onPlacementHoldMoved: ((NSPoint) -> Void)?
     var onPlacementHoldEnded: (() -> Void)?
@@ -65,10 +71,21 @@ final class ModifierHoldMonitor: @unchecked Sendable {
     /// (that caused tap timeouts → keystrokes delayed / “typing into the void”).
     private var pointerPollTimer: CFRunLoopTimer?
 
-    // Corner-drag (out of ADR 028 chord invariants — kept on tap thread lightly).
+    // Corner-drag (legacy; default off — edge snap owns the gesture).
     private var mouseButtonDown = false
-    private var cornerDwellWork: DispatchWorkItem?
+    private var cornerDwellTimer: CFRunLoopTimer?
     private var cornerDwellArmed = false
+
+    // Edge drag-snap FSM (ADR 028 — tap thread only; no AX in callback).
+    private var dragSnap = DragSnapFSM()
+    private var edgeSnapIdentifyToken: UInt64 = 0
+    private var edgeSnapFrameSampleInFlight = false
+    /// Cached desk tiling state for zone filtering (updated from main via setDeskManaged).
+    private var deskManagedCached = false
+    private let edgeSnapIdentifyQueue = DispatchQueue(
+        label: "TileKit.EdgeSnapIdentify",
+        qos: .userInitiated
+    )
 
     private var hudKind: WheelChordKind?
     private var reenableGuard = TapReenableGuard()
@@ -114,6 +131,13 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         }
     }
 
+    /// Whether the current Space is dynamically tiled — filters edge-snap zones (ADR 028).
+    func setDeskManaged(_ managed: Bool) {
+        performOnTapThread {
+            self.deskManagedCached = managed
+        }
+    }
+
     func postSystemEvent(_ event: ChordEvent) {
         performOnTapThread {
             self.handle(event: event)
@@ -130,7 +154,7 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         stop()
         refreshContextFromSettings()
         if InputInterceptionSettings.isSuspended {
-            lastError = "Interception suspendue (Réglages)"
+            lastError = L10n.t(.interceptionSuspendedSettings)
             isEnabled = false
             return
         }
@@ -208,7 +232,7 @@ final class ModifierHoldMonitor: @unchecked Sendable {
             callback: callback,
             userInfo: UnsafeMutableRawPointer(Unmanaged.passUnretained(self).toOpaque())
         ) else {
-            lastError = "Accessibility required for ⌃⌥ wheel"
+            lastError = L10n.t(.accessibilityRequiredWheel)
             isEnabled = false
             return
         }
@@ -244,9 +268,13 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         keyboardAnchored = false
         hudKind = nil
         mouseButtonDown = false
-        cornerDwellWork?.cancel()
-        cornerDwellWork = nil
+        cancelCornerDwellTimer()
         cornerDwellArmed = false
+        let hide = dragSnap.feed(.cancel)
+        dispatchDragSnapActions(hide)
+        dragSnap.reset()
+        edgeSnapIdentifyToken &+= 1
+        edgeSnapFrameSampleInFlight = false
     }
 
     private func handleTap(type: CGEventType, event: CGEvent) -> Bool {
@@ -268,7 +296,7 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         case .leftMouseDown:
             mouseButtonDown = true
             cornerDwellArmed = false
-            cornerDwellWork?.cancel()
+            cancelCornerDwellTimer()
             if fsm.phase == .holding {
                 handle(event: .clickConfirm)
                 return true
@@ -277,19 +305,21 @@ final class ModifierHoldMonitor: @unchecked Sendable {
                 handle(event: .mouseDown)
                 return false
             }
+            beginEdgeSnapIfNeeded()
             return false
         case .leftMouseUp:
             mouseButtonDown = false
-            cornerDwellWork?.cancel()
-            cornerDwellWork = nil
+            cancelCornerDwellTimer()
             if cornerDwellArmed {
                 cornerDwellArmed = false
                 DispatchQueue.main.async {
                     LayoutWheelController.shared.noteCornerDragMouseUp()
                 }
             }
+            endEdgeSnap()
             return false
         case .leftMouseDragged:
+            handleEdgeSnapDragged(event)
             handleCornerDragDwell()
             if cornerDwellArmed {
                 let point = NSEvent.mouseLocation
@@ -795,12 +825,133 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         }
     }
 
-    // MARK: - Corner drag (legacy path)
+    // MARK: - Edge drag-snap (ADR 028)
+
+    private func beginEdgeSnapIfNeeded() {
+        guard EdgeSnapSettings.isEnabled() else { return }
+        guard fsm.phase == .idle || fsm.phase == .suppressed else { return }
+        guard dragSnap.phase == .idle else { return }
+        let actions = dragSnap.feed(.mouseDown)
+        dispatchDragSnapActions(actions)
+    }
+
+    private func endEdgeSnap() {
+        guard dragSnap.phase != .idle else { return }
+        let actions = dragSnap.feed(.mouseUp)
+        dispatchDragSnapActions(actions)
+    }
+
+    private func handleEdgeSnapDragged(_ event: CGEvent) {
+        switch dragSnap.phase {
+        case .idle, .identifying:
+            return
+        case .watching:
+            requestEdgeSnapFrameSample(command: event.flags.contains(.maskCommand))
+        case .dragging:
+            feedEdgeSnapDragged(command: event.flags.contains(.maskCommand), currentFrame: nil)
+        }
+    }
+
+    private func requestEdgeSnapFrameSample(command: Bool) {
+        guard case let .watching(windowID, _) = dragSnap.phase else { return }
+        guard !edgeSnapFrameSampleInFlight else { return }
+        edgeSnapFrameSampleInFlight = true
+        let primaryMaxY = NSScreen.screens.map(\.frame.maxY).max() ?? 0
+        edgeSnapIdentifyQueue.async { [weak self] in
+            let frame = WindowUnderCursor.appKitFrame(windowID: windowID, primaryMaxY: primaryMaxY)
+            self?.performOnTapThread {
+                guard let self else { return }
+                self.edgeSnapFrameSampleInFlight = false
+                guard case .watching = self.dragSnap.phase else { return }
+                self.feedEdgeSnapDragged(command: command, currentFrame: frame)
+            }
+        }
+    }
+
+    private func feedEdgeSnapDragged(command: Bool, currentFrame: LayoutRect?) {
+        let point = NSEvent.mouseLocation
+        let screens = NSScreen.screens.map { s in
+            let f = s.visibleFrame
+            return LayoutRect(x: f.minX, y: f.minY, width: f.width, height: f.height)
+        }
+        let actions = dragSnap.feed(.dragged(
+            x: point.x,
+            y: point.y,
+            command: command,
+            screens: screens,
+            now: ProcessInfo.processInfo.systemUptime,
+            currentFrame: currentFrame,
+            managedDesk: deskManagedCached
+        ))
+        dispatchDragSnapActions(actions)
+    }
+
+    private func dispatchDragSnapActions(_ actions: [DragSnapAction]) {
+        for action in actions {
+            switch action {
+            case .requestIdentify:
+                startEdgeSnapIdentify()
+            case let .showPreview(zone, screen):
+                DispatchQueue.main.async { [weak self] in
+                    self?.onEdgeSnapPreview?(zone, screen)
+                }
+            case .hidePreview:
+                DispatchQueue.main.async { [weak self] in
+                    self?.onEdgeSnapHidePreview?()
+                }
+            case let .apply(windowID, zone, screen):
+                DispatchQueue.main.async { [weak self] in
+                    self?.onEdgeSnapApply?(windowID, zone, screen)
+                }
+            case let .snapAssist(windowID, zone):
+                DispatchQueue.main.async { [weak self] in
+                    self?.onEdgeSnapAssist?(windowID, zone)
+                }
+            }
+        }
+    }
+
+    private func startEdgeSnapIdentify() {
+        edgeSnapIdentifyToken &+= 1
+        let token = edgeSnapIdentifyToken
+        let point = NSEvent.mouseLocation
+        let primaryMaxY = NSScreen.screens.map(\.frame.maxY).max() ?? 0
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        edgeSnapIdentifyQueue.async { [weak self] in
+            let match = WindowUnderCursor.resolve(
+                appKitX: point.x,
+                appKitY: point.y,
+                primaryMaxY: primaryMaxY,
+                excludingPID: selfPID
+            )
+            self?.performOnTapThread {
+                guard let self else { return }
+                guard token == self.edgeSnapIdentifyToken else { return }
+                guard self.dragSnap.phase == .identifying else { return }
+                let actions: [DragSnapAction]
+                if let match {
+                    actions = self.dragSnap.feed(.identified(
+                        windowID: match.id,
+                        frame: match.appKitFrame
+                    ))
+                } else {
+                    actions = self.dragSnap.feed(.identifyFailed)
+                }
+                self.dispatchDragSnapActions(actions)
+            }
+        }
+    }
+
+    // MARK: - Corner drag (legacy; off by default)
 
     private func handleCornerDragDwell() {
+        // Mode conflict: edge snap owns drag-to-edge when enabled.
+        guard EdgeSnapSettings.isCornerDwellEnabled(), !EdgeSnapSettings.isEnabled() else {
+            cancelCornerDwellTimer()
+            return
+        }
         guard mouseButtonDown, fsm.phase == .idle || fsm.phase == .suppressed else {
-            cornerDwellWork?.cancel()
-            cornerDwellWork = nil
+            cancelCornerDwellTimer()
             return
         }
         guard WheelHoldSettings.isEnabled() else { return }
@@ -810,20 +961,36 @@ final class ModifierHoldMonitor: @unchecked Sendable {
         guard let frame = screen?.visibleFrame else { return }
         let rect = LayoutRect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height)
         guard ScreenCornerZone.hit(x: point.x, y: point.y, in: rect, inset: 28) != nil else {
-            cornerDwellWork?.cancel()
-            cornerDwellWork = nil
+            cancelCornerDwellTimer()
             cornerDwellArmed = false
             return
         }
-        guard !cornerDwellArmed, cornerDwellWork == nil else { return }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, self.mouseButtonDown, !self.cornerDwellArmed else { return }
+        guard !cornerDwellArmed, cornerDwellTimer == nil else { return }
+        // Timer on the tap run-loop — never mutate cornerDwellArmed from main (ADR 028 race).
+        let timer = CFRunLoopTimerCreateWithHandler(
+            kCFAllocatorDefault,
+            CFAbsoluteTimeGetCurrent() + 0.35,
+            0,
+            0,
+            0
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.cornerDwellTimer = nil
+            guard self.mouseButtonDown, !self.cornerDwellArmed else { return }
             self.cornerDwellArmed = true
             DispatchQueue.main.async { self.onCornerDragDwell?() }
         }
-        cornerDwellWork = work
-        // Schedule on main — corner drag is explicitly secondary to chord FSM.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+        cornerDwellTimer = timer
+        if let rl = tapRunLoop {
+            CFRunLoopAddTimer(rl, timer, .commonModes)
+        }
+    }
+
+    private func cancelCornerDwellTimer() {
+        if let cornerDwellTimer {
+            CFRunLoopTimerInvalidate(cornerDwellTimer)
+        }
+        cornerDwellTimer = nil
     }
 
     // MARK: - Helpers

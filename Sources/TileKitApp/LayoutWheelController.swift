@@ -175,9 +175,9 @@ final class LayoutWheelController {
         let pointer = NSEvent.mouseLocation
         hudCenter = Self.hudAnchor(near: pointer)
         if cornerDrag {
-            modeBanner = "Glisser coin → vise un pétale, relâche"
+            modeBanner = L10n.t(.wheelCornerDragBanner)
         } else if Self.corner(near: pointer) != nil {
-            modeBanner = "Coin → roue ancrée"
+            modeBanner = L10n.t(.wheelCornerAnchoredBanner)
         } else {
             modeBanner = L10n.t(.pavingWheelBanner)
         }
@@ -308,7 +308,7 @@ final class LayoutWheelController {
                 message += " · " + L10n.t(.placementPromotedHint)
             }
             model.lastMessage = message
-            model.lastError = report.success ? "" : (report.detail ?? "Snap failed")
+            model.lastError = report.success ? "" : (report.detail ?? L10n.t(.snapFailed))
             if report.success {
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
             }
@@ -463,7 +463,7 @@ final class LayoutWheelController {
             historyCursor = WheelHistoryCursor(transactions: txs)
         }
         guard !historyCursor.transactions.isEmpty else {
-            modeBanner = "Pas d’historique sur ce Space"
+            modeBanner = L10n.t(.wheelNoHistoryOnSpace)
             if let wheel = session { refreshHUD(session: wheel) }
             return
         }
@@ -471,7 +471,7 @@ final class LayoutWheelController {
         sketchActive = false
         let tx = historyCursor.step(forward: forward)
         if let tx {
-            modeBanner = "Historique · \(tx.appliedLayout ?? "?") · ⏎ restaure"
+            modeBanner = L10n.t(.wheelHistoryRestoreBanner, tx.appliedLayout ?? "?")
             showHistoryPreview(tx)
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
         } else {
@@ -492,7 +492,7 @@ final class LayoutWheelController {
         sketch.cut(axis: nextSketchAxis, ratio: 0.5, leafIndex: max(0, sketch.leafCount - 1))
         nextSketchAxis = nextSketchAxis == .vertical ? .horizontal : .vertical
         let retained = sketch.nearestIntent()?.displayLabel ?? "—"
-        modeBanner = "Dessin → \(retained) · \(sketch.leafCount) cases · ⏎"
+        modeBanner = L10n.t(.wheelSketchCasesBanner, retained, sketch.leafCount)
         recordGesture("wheel.sketch")
         if let wheel = session { refreshHUD(session: wheel) }
         showSketchPreview()
@@ -522,7 +522,7 @@ final class LayoutWheelController {
         }
         nextSketchAxis = axis == .vertical ? .horizontal : .vertical
         let retained = sketch.nearestIntent()?.displayLabel ?? "—"
-        modeBanner = "Dessin → \(retained) · \(Int(ratio * 100))%"
+        modeBanner = L10n.t(.wheelSketchRatioBanner, retained, Int(ratio * 100))
         if let wheel = session { refreshHUD(session: wheel) }
         showSketchPreview()
     }
@@ -534,7 +534,7 @@ final class LayoutWheelController {
             if historyCursor.current != nil || sketchActive { return }
             // Overlay-only glance (0.15.2): never move real windows — crash-safe.
             peeking = true
-            modeBanner = "Coup d’œil (aperçu) · relâche P"
+            modeBanner = L10n.t(.wheelPeekHoldBanner)
             recordGesture("wheel.peek")
             if let wheel = session { refreshHUD(session: wheel) }
             refreshPreview()
@@ -542,7 +542,7 @@ final class LayoutWheelController {
         } else {
             peeking = false
             peekSnapshot = [:]
-            if modeBanner?.hasPrefix("Coup") == true {
+            if modeBanner == L10n.t(.wheelPeekHoldBanner) {
                 modeBanner = nil
             }
             if let wheel = session { refreshHUD(session: wheel) }
@@ -581,10 +581,10 @@ final class LayoutWheelController {
             Task { @MainActor in
                 do {
                     _ = try ApplyService.undo(spaceID: historyTX.primarySpaceID, transactionID: historyTX.id)
-                    model.lastMessage = "Restauré · \(historyTX.appliedLayout ?? "layout")"
+                    model.lastMessage = L10n.t(.wheelRestoredLayout, historyTX.appliedLayout ?? "layout")
                     model.refreshSync(force: true)
                 } catch {
-                    model.lastError = UserFacingCopy.applyFailure("Undo failed: \(error)")
+                    model.lastError = UserFacingCopy.applyFailure(L10n.t(.undoFailedDetail, "\(error)"))
                     model.lastMessage = model.lastError
                 }
             }
@@ -680,7 +680,7 @@ final class LayoutWheelController {
         let primaryMaxY = NSScreen.screens.map(\.frame.maxY).max() ?? 0
         LayoutPreviewOverlayController.shared.show(
             entries: entries,
-            label: "↩ \(tx.appliedLayout ?? "layout")",
+            label: L10n.t(.wheelHistoryChip, tx.appliedLayout ?? "layout"),
             primaryMaxY: primaryMaxY,
             mainOwnerName: nil
         )
@@ -705,7 +705,7 @@ final class LayoutWheelController {
             let primaryMaxY = NSScreen.screens.map(\.frame.maxY).max() ?? 0
             LayoutPreviewOverlayController.shared.show(
                 entries: report.entries,
-                label: "Dessin → \(intent.displayLabel)",
+                label: L10n.t(.wheelSketchIntentLabel, intent.displayLabel),
                 primaryMaxY: primaryMaxY,
                 mainOwnerName: session?.mainApp
             )
@@ -733,7 +733,7 @@ final class LayoutWheelController {
         let primaryMaxY = NSScreen.screens.map(\.frame.maxY).max() ?? 0
         LayoutPreviewOverlayController.shared.show(
             entries: entries,
-            label: "Dessin · \(sketch.leafCount)",
+            label: L10n.t(.wheelSketchLeafCount, sketch.leafCount),
             primaryMaxY: primaryMaxY,
             mainOwnerName: nil
         )

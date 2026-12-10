@@ -256,7 +256,7 @@ final class PlacementWheelController {
         }
         cancelled = true
         pendingApplyTarget = wheel.target
-        model.lastMessage = wheel.target.shortLabel + " · relâche ⌃⌥"
+        model.lastMessage = wheel.target.shortLabel + L10n.t(.placementReleaseModifiers)
         // If chord already idle (normal key-release path), flush now; click path waits.
         flushPendingApply()
     }

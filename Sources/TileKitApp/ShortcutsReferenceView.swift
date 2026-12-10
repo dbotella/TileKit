@@ -26,7 +26,7 @@ struct ShortcutsReferenceView: View {
             if showsDismiss {
                 HStack {
                     Spacer()
-                    Button("Compris") { onDismiss?() }
+                    Button(L10n.t(.gotIt)) { onDismiss?() }
                         .keyboardShortcut(.defaultAction)
                         .controlSize(.large)
                 }

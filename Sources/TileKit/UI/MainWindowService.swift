@@ -113,28 +113,34 @@ public enum MainWindowService {
         return MainWindowStatus(resolved: resolved, candidates: eligible, isManaged: isManaged)
     }
 
-    public static func humanLine(_ resolved: MainWindowPin.Resolved) -> String {
+    public static func humanLine(
+        _ resolved: MainWindowPin.Resolved,
+        language: TileKitLanguage = AppLanguageStore.resolved()
+    ) -> String {
         guard let window = resolved.window else {
-            return "Principal : (aucune) · source \(resolved.source.rawValue)"
+            return L10n.t(.mainNoneLine, resolved.source.rawValue, language: language)
         }
         let title = window.title.map { " — \($0)" } ?? ""
         let pinLabel: String = {
             switch resolved.source {
-            case .pin: return "épinglée"
-            case .app: return "app"
-            case .frontmost: return "suivie"
-            case .zorder: return "devinée"
+            case .pin: return L10n.t(.mainSourcePinned, language: language)
+            case .app: return L10n.t(.mainSourceApp, language: language)
+            case .frontmost: return L10n.t(.mainSourceFollowed, language: language)
+            case .zorder: return L10n.t(.mainSourceGuessed, language: language)
             }
         }()
-        return "Principal : \(window.ownerName)\(title) (id \(window.id), \(pinLabel))"
+        return L10n.t(.mainHumanLine, window.ownerName, title, window.id, pinLabel, language: language)
     }
 
     /// Compact line for the menu bar — no window id, no debug source noise.
-    public static func menuLine(_ resolved: MainWindowPin.Resolved) -> String {
+    public static func menuLine(
+        _ resolved: MainWindowPin.Resolved,
+        language: TileKitLanguage = AppLanguageStore.resolved()
+    ) -> String {
         guard let window = resolved.window else {
-            return "Principal : —"
+            return L10n.t(.mainMenuEmpty, language: language)
         }
-        return "Principal : \(window.ownerName)"
+        return L10n.t(.mainMenuNamed, window.ownerName, language: language)
     }
 
     public static func truncatedTitle(_ title: String?, limit: Int = 28) -> String? {

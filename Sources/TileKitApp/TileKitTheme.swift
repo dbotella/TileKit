@@ -229,7 +229,7 @@ struct TileKitUndoToast: View {
                 .overlay(Capsule().strokeBorder(TileKitTheme.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Annuler \(label)")
+        .accessibilityLabel(L10n.t(.accessibilityUndoNamed, label))
     }
 }
 

@@ -177,7 +177,7 @@ public struct MenuPresentation: Equatable, Sendable {
                 : displayKind(kind, language: language)
             isManaged = true
         case .untiled:
-            stateLabel = language == .french ? "non pavé" : "untiled"
+            stateLabel = L10n.t(.menuUntiledLower, language: language)
             isManaged = false
         case .daemonStopped:
             stateLabel = L10n.t(.daemonStopped, language: language)
@@ -281,13 +281,9 @@ public struct MenuPresentation: Equatable, Sendable {
         let sectionTitle: String = {
             let name = ownerName ?? "—"
             if deskManaged {
-                return language == .french
-                    ? "Détacher et placer · \(name)"
-                    : "Detach & place · \(name)"
+                return L10n.t(.menuDetachAndPlace, name, language: language)
             }
-            return language == .french
-                ? "Placement · \(name)"
-                : "Placement · \(name)"
+            return L10n.t(.menuPlacementSectionNamed, name, language: language)
         }()
 
         guard let window, showPlacement else {
@@ -296,7 +292,7 @@ public struct MenuPresentation: Equatable, Sendable {
                 windowOwnerName: ownerName,
                 available: false,
                 currentAction: nil,
-                currentLabel: language == .french ? "Aucune fenêtre" : "No window",
+                currentLabel: L10n.t(.menuNoWindowShort, language: language),
                 suggestions: [],
                 deskManaged: deskManaged
             )
@@ -359,8 +355,8 @@ public struct MenuPresentation: Equatable, Sendable {
         case .twoThirdsRight: return L10n.t(.layoutTwoThirdsRight, language: language)
         case .columns: return L10n.t(.layoutColumns, language: language)
         case .rows: return L10n.t(.layoutRows, language: language)
-        case .monocle: return "monocle"
-        case .stack: return language == .french ? "pile" : "stack"
+        case .monocle: return L10n.t(.layoutMonocle, language: language)
+        case .stack: return L10n.t(.layoutStack, language: language)
         default:
             return displayKind(kind, language: language)
         }

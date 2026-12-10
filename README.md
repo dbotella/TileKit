@@ -7,7 +7,7 @@
 [![CI](https://github.com/dbotella/TileKit/actions/workflows/ci.yml/badge.svg)](https://github.com/dbotella/TileKit/actions/workflows/ci.yml)
 
 **Tiling that feels like a Mac.**  
-Layouts, a hold-to-choose wheel, and Rectangle-style placement — with **SIP left on**, and only on the Spaces you opt in.
+**Drag a window to an edge** — the gesture everyone already knows — then go further with a hold-to-choose wheel when you want the whole desk. **SIP left on**, and only on the Spaces you opt in.
 
 This is a **personal project**. I built it because I needed tiling on my Mac without turning SIP off, and I still use it every day. I’m sharing it because I find it cool — not because I claim it is the right way to manage windows, or a product you should switch to.
 
@@ -21,9 +21,11 @@ If it is useful to you, great. If it isn’t, that’s fine too.
 >
 > — [Linus Torvalds](https://www.goodreads.com/author/quotes/92867.Linus_Torvalds)
 
-I wanted yabai-class layouts without a SIP-off workflow, and snappy placement when I just need a window in a zone — without those two fighting each other.
+I wanted the Windows / Rectangle edge gesture on a Mac that can also *tile* — without those two fighting each other, and without a SIP-off workflow.
 
 ## See it
+
+**Start here:** drag any window to a screen edge. A translucent zone preview appears; release to place. Hold **⌘** while dragging to park near an edge without snapping. After a half, **Snap Assist** lists the other windows with a live fill preview — arrows to browse, **1–9** to pick, **Return** to confirm, **Esc** to cancel. On a tiled Space, left / right / top promote that window as main and reflow the rest — the preview shows the real pave, not a floating half.
 
 <p align="center">
   <img src="docs/media/menu.png" alt="Menu bar — desk header, tiling suggestions, and placement for the current window" width="360" />
@@ -33,10 +35,11 @@ I wanted yabai-class layouts without a SIP-off workflow, and snappy placement wh
   <em>Menu bar · Layout selector (⌃⌥T)</em>
 </p>
 
-| Hold | What you get |
-|------|----------------|
+| Gesture / hold | What you get |
+|----------------|----------------|
+| **Drag to edge** | **Edge snap** — halves, quarters, thirds, maximize (the door everyone already knows) |
 | **⌃⌥** | **Layout wheel** — reorganise the whole desk (BSP, main-pane, grid, …) |
-| **⌃⌥⇧** | **Placement compass** — park *one* window (halves, thirds, quarters, …) |
+| **⌃⌥⇧** | **Placement compass** — park *one* window from the keyboard |
 | **⌃⌥T** | Floating layout selector |
 
 Also: `tilectl` CLI · `tilekitd` daemon · menu bar · Settings (French / English / Español / Português). Stop tiling on the current Space is available as **⌃⌥O** (same as `tilectl off` — undo restores the previous snapshot).
@@ -61,7 +64,7 @@ Also: `tilectl` CLI · `tilekitd` daemon · menu bar · Settings (French / Engli
   <em>Appearance / language / keyboard chrome</em>
 </p>
 
-Short motion demos of the **layout wheel** and **placement compass** in action are still missing — that’s the next presentation gap.
+Short motion demos should lead with **drag-to-edge**, then the layout wheel / placement compass as the keyboard level-up — still the main presentation gap.
 
 ## Install
 

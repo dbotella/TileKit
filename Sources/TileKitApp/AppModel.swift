@@ -38,7 +38,7 @@ final class AppModel {
     /// Eligible owner names on the current Space (for the Main picker).
     var eligibleOwnerNames: [String] = []
     var canUndo = false
-    var undoLabel: String = "Annuler"
+    var undoLabel: String = L10n.t(.menuUndo)
     var menuBarIcon: NSImage = MenuBarGlyphRenderer.image(state: .unmanaged, windowCount: 0)
     var spaceLabelIndex: Int? = nil
     /// Rectangle-style green button → maximize (opt-in; default off).
@@ -315,8 +315,8 @@ final class AppModel {
         case .twoThirdsRight: return L10n.t(.layoutTwoThirdsRight)
         case .columns: return L10n.t(.layoutColumns)
         case .rows: return L10n.t(.layoutRows)
-        case .monocle: return "Monocle"
-        case .stack: return AppLanguageStore.resolved() == .french ? "Pile" : "Stack"
+        case .monocle: return L10n.t(.layoutMonocle)
+        case .stack: return L10n.t(.layoutStack)
         default:
             return intentLabel(for: kind)
         }
@@ -332,7 +332,7 @@ final class AppModel {
         guard let focusedKind else { return }
         var intent = LayoutIntent.from(kind: focusedKind, config: advisorContext.config)
         guard intent.structure == .main || intent.structure == .center else {
-            lastMessage = "Ratio cycle applies to main / center layouts"
+            lastMessage = L10n.t(.ratioCycleMainCenterOnly)
             return
         }
         intent = LayoutIntent.cycleRatio(intent)
@@ -389,7 +389,7 @@ final class AppModel {
         guard !UserDefaults.standard.bool(forKey: Self.discoveryKey) else { return }
         UserDefaults.standard.set(true, forKey: Self.discoveryKey)
         showDiscoverySheet = true
-        lastMessage = "⌃⌥ pavage · ⌃⌥⇧ placement · ⌃⌥T grille · ⌘/"
+        lastMessage = L10n.t(.discoveryToast)
     }
 
     /// Apply a choosable usage preset. Returns false if managed Spaces need confirmation first.
@@ -447,10 +447,13 @@ final class AppModel {
         } else {
             stopDaemon()
         }
-        // Wheel holds gated live; keep the event tap when either wheel is armed.
-        let anyWheel =
-            WheelHoldSettings.isEnabled() || PlacementWheelHoldSettings.isEnabled()
-        if anyWheel, !inputInterceptionSuspended, masterEnabled {
+        // Keep the event tap when a wheel or edge-snap needs it.
+        let needTap =
+            WheelHoldSettings.isEnabled()
+            || PlacementWheelHoldSettings.isEnabled()
+            || EdgeSnapSettings.isEnabled()
+            || EdgeSnapSettings.isCornerDwellEnabled()
+        if needTap, !inputInterceptionSuspended, masterEnabled {
             if !ModifierHoldMonitor.shared.isEnabled {
                 LayoutWheelController.shared.startMonitor()
             }
@@ -467,6 +470,42 @@ final class AppModel {
         competingWindowManagers.contains {
             $0.localizedCaseInsensitiveContains("Rectangle")
         }
+    }
+
+    var edgeSnapEnabled: Bool {
+        _ = placementBindingsEpoch
+        return EdgeSnapSettings.isEnabled()
+    }
+
+    var cornerDwellEnabled: Bool {
+        _ = placementBindingsEpoch
+        return EdgeSnapSettings.isCornerDwellEnabled()
+    }
+
+    func setEdgeSnapEnabled(_ enabled: Bool) {
+        EdgeSnapSettings.setEnabled(enabled)
+        placementBindingsEpoch &+= 1
+        if enabled, !inputInterceptionSuspended, masterEnabled {
+            if !ModifierHoldMonitor.shared.isEnabled {
+                LayoutWheelController.shared.startMonitor()
+            }
+        }
+        lastMessage = enabled
+            ? L10n.t(.edgeSnapToggle)
+            : "\(L10n.t(.edgeSnapToggle)) · off"
+    }
+
+    func setCornerDwellEnabled(_ enabled: Bool) {
+        EdgeSnapSettings.setCornerDwellEnabled(enabled)
+        placementBindingsEpoch &+= 1
+        if enabled, !inputInterceptionSuspended, masterEnabled {
+            if !ModifierHoldMonitor.shared.isEnabled {
+                LayoutWheelController.shared.startMonitor()
+            }
+        }
+        lastMessage = enabled
+            ? L10n.t(.cornerDwellToggle)
+            : "\(L10n.t(.cornerDwellToggle)) · off"
     }
 
     var wheelHoldEnabled: Bool {
@@ -567,7 +606,7 @@ final class AppModel {
             return
         }
         guard !inputInterceptionSuspended else {
-            hotkeyStatus = "suspendu"
+            hotkeyStatus = L10n.t(.hotkeyStatusSuspended)
             return
         }
         guard ModifierHoldMonitor.shared.isEnabled else {
@@ -579,19 +618,19 @@ final class AppModel {
         var base: String
         switch (tiling, placement) {
         case (true, true):
-            base = "⌃⌥ · ⌃⌥⇧ · ⌃⌥T"
+            base = L10n.t(.hotkeyChipBoth)
         case (true, false):
-            base = "⌃⌥ hold · ⌃⌥T"
+            base = L10n.t(.hotkeyChipHold)
         case (false, true):
-            base = "⌃⌥ place · ⌃⌥T"
+            base = L10n.t(.hotkeyChipPlace)
         case (false, false):
             base = "⌃⌥T"
         }
         if secureInputActive {
-            base += " · saisie sécurisée"
+            base += L10n.t(.secureInputSuffix)
         }
         if !carbonBindingFailures.isEmpty {
-            base += " · \(carbonBindingFailures.count) conflit"
+            base += L10n.t(.hotkeyConflictSuffix, carbonBindingFailures.count)
         }
         hotkeyStatus = base
     }
@@ -635,19 +674,19 @@ final class AppModel {
     func increaseTextScale() {
         panelTextScale = PanelTextSize.increased(from: panelTextScale)
         UserDefaults.standard.set(panelTextScale, forKey: PanelTextSize.defaultsKey)
-        lastMessage = String(format: "Texte ×%.1f", panelTextScale)
+        lastMessage = L10n.t(.textScaleToast, panelTextScale)
     }
 
     func decreaseTextScale() {
         panelTextScale = PanelTextSize.decreased(from: panelTextScale)
         UserDefaults.standard.set(panelTextScale, forKey: PanelTextSize.defaultsKey)
-        lastMessage = String(format: "Texte ×%.1f", panelTextScale)
+        lastMessage = L10n.t(.textScaleToast, panelTextScale)
     }
 
     func setPanelTextScale(_ value: Double) {
         panelTextScale = PanelTextSize.clamped(value)
         UserDefaults.standard.set(panelTextScale, forKey: PanelTextSize.defaultsKey)
-        lastMessage = String(format: "Texte ×%.1f", panelTextScale)
+        lastMessage = L10n.t(.textScaleToast, panelTextScale)
     }
 
     /// Snap Assist–lite: fill each cell among open windows, then apply + optional save.
@@ -662,7 +701,7 @@ final class AppModel {
         let cells = max(2, min(candidates.count, 6))
         deskFill = DeskFillSession(kind: resolved, cellCount: cells, pool: candidates)
         showDeskFill = true
-        lastMessage = "Remplir \(cells) cases · \(resolved.displayName)"
+        lastMessage = L10n.t(.fillCellsMessage, cells, resolved.displayName)
         lastError = ""
         refreshPointerChips()
     }
@@ -715,7 +754,7 @@ final class AppModel {
             )
             if report.rolledBack {
                 await operations.finishFailed(detail: report.detail ?? "rolled back")
-                lastError = UserFacingCopy.applyFailure(report.detail ?? "Fill failed")
+                lastError = UserFacingCopy.applyFailure(report.detail ?? L10n.t(.fillFailed))
             } else {
                 await operations.finishSucceeded()
                 focusedKind = fill.kind
@@ -771,7 +810,7 @@ final class AppModel {
     func saveDeskRecipe(name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            lastError = "Recipe name required"
+            lastError = L10n.t(.recipeNameRequired)
             return
         }
         let layout = activeKind?.rawValue
@@ -804,17 +843,17 @@ final class AppModel {
         var copy = recipe
         copy.name = copy.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !copy.name.isEmpty else {
-            lastError = "Recipe name required"
+            lastError = L10n.t(.recipeNameRequired)
             return
         }
         copy.slots = copy.normalizedSlots()
         deskRecipes.upsert(copy)
         do {
             try deskRecipes.save()
-            lastMessage = "Saved desk «\(copy.name)»"
+            lastMessage = L10n.t(.deskSavedNamed, copy.name)
             lastError = ""
         } catch {
-            lastError = "Couldn’t save desk recipe: \(error)"
+            lastError = L10n.t(.deskSaveFailed, "\(error)")
             lastMessage = lastError
         }
     }
@@ -822,7 +861,7 @@ final class AppModel {
     func duplicateDeskRecipe(_ recipe: DeskRecipe, as newName: String) {
         if deskRecipes.duplicate(id: recipe.id, newName: newName) != nil {
             try? deskRecipes.save()
-            lastMessage = "Duplicated «\(newName)»"
+            lastMessage = L10n.t(.deskDuplicatedNamed, newName)
         }
     }
 
@@ -851,7 +890,7 @@ final class AppModel {
         if frames.isEmpty {
             // Fall back to layout-only apply when nothing matched.
             applyIntent(recipe.intent)
-            lastMessage = "Recalled «\(recipe.name)» (layout only)"
+            lastMessage = L10n.t(.deskRecalledLayoutOnly, recipe.name)
             return
         }
 
@@ -869,11 +908,11 @@ final class AppModel {
             )
             if report.rolledBack {
                 await operations.finishFailed(detail: report.detail ?? "rolled back")
-                lastError = UserFacingCopy.applyFailure(report.detail ?? "Desk apply failed")
+                lastError = UserFacingCopy.applyFailure(report.detail ?? L10n.t(.deskApplyFailed))
                 lastMessage = lastError
             } else {
                 await operations.finishSucceeded()
-                var note = "Recalled «\(recipe.name)»"
+                var note = L10n.t(.deskRecalledNamed, recipe.name)
                 if !assignment.missingApps.isEmpty {
                     note += " · missing \(assignment.missingApps.joined(separator: ", "))"
                 }
@@ -890,7 +929,7 @@ final class AppModel {
             }
             await publishOperationState()
         } catch {
-            lastError = UserFacingCopy.applyFailure("Desk apply failed: \(error)")
+            lastError = UserFacingCopy.applyFailure(L10n.t(.deskApplyFailedDetail, "\(error)"))
             lastMessage = lastError
             await operations.finishFailed(detail: "\(error)")
             await publishOperationState()
@@ -900,7 +939,7 @@ final class AppModel {
     func deleteDeskRecipe(_ recipe: DeskRecipe) {
         deskRecipes.remove(id: recipe.id)
         try? deskRecipes.save()
-        lastMessage = "Deleted «\(recipe.name)»"
+        lastMessage = L10n.t(.deskDeletedNamed, recipe.name)
     }
 
     var workAreaAspect: Double {
@@ -921,11 +960,17 @@ final class AppModel {
     var daemonRunning: Bool { status.running }
 
     var spaceSummary: String {
-        let winLabel = previewWindowCount == 1 ? "1 window" : "\(previewWindowCount) windows"
+        let winLabel = UserFacingCopy.windowCount(previewWindowCount)
         if let managed = activeManaged {
-            return "\(deskTitle) · \(managed.layout) · \(UserFacingCopy.daemonPolicy(managed.policy)) · \(winLabel)"
+            return L10n.t(
+                .spaceSummaryLine,
+                deskTitle,
+                managed.layout,
+                UserFacingCopy.daemonPolicy(managed.policy),
+                winLabel
+            )
         }
-        return "\(deskTitle) · Off · \(winLabel)"
+        return L10n.t(.spaceSummaryOffLine, deskTitle, L10n.t(.policyStop), winLabel)
     }
 
     var managedSummary: String { spaceSummary }
@@ -977,15 +1022,15 @@ final class AppModel {
         GreenButtonInterceptor.shared.setEnabled(enabled)
         if enabled {
             if GreenButtonInterceptor.shared.isEnabled {
-                lastMessage = "Green button maximize on"
+                lastMessage = L10n.t(.greenButtonMaximizeOn)
                 lastError = ""
             } else {
                 lastError = GreenButtonInterceptor.shared.lastError
-                    ?? "Green button maximize could not start"
+                    ?? L10n.t(.greenButtonMaximizeStartFailed)
                 lastMessage = lastError
             }
         } else {
-            lastMessage = "Green button maximize off"
+            lastMessage = L10n.t(.greenButtonMaximizeOff)
             lastError = ""
         }
     }
@@ -1074,9 +1119,10 @@ final class AppModel {
         // Same transaction as UserDefaults: re-batch Carbon + BindingRegistry.
         _ = HotkeyMonitor.shared.start()
         refreshCarbonBindingStatuses()
+        let label = PlacementApplyService.displayLabel(for: action)
         lastMessage = enabled
-            ? "\(PlacementApplyService.displayLabel(for: action)) · raccourci ON"
-            : "\(PlacementApplyService.displayLabel(for: action)) · raccourci OFF"
+            ? L10n.t(.placementShortcutOn, label)
+            : L10n.t(.placementShortcutOff, label)
     }
 
     func setShowPlacementInMenu(_ enabled: Bool) {
@@ -1156,7 +1202,7 @@ final class AppModel {
                 spaceManaged: isPlacementDeskManaged
             )
             lastMessage = PlacementApplyService.displayLabel(for: action)
-            lastError = report.success ? "" : (report.detail ?? "Échec")
+            lastError = report.success ? "" : (report.detail ?? L10n.t(.failureShort))
             if report.success {
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
             }
@@ -1193,7 +1239,7 @@ final class AppModel {
                 message = L10n.t(.placementCornerUnavailable)
             }
             lastMessage = message
-            lastError = report.success ? "" : (report.detail ?? "Échec")
+            lastError = report.success ? "" : (report.detail ?? L10n.t(.failureShort))
             if report.success {
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
             }
@@ -1246,7 +1292,7 @@ final class AppModel {
         let snap = store.asSnapshot()
         _ = PeekApply.restore(snapshot: snap)
         PeekSnapshotStore.clear()
-        lastMessage = "Restauré après coup d’œil interrompu (\(snap.count) fenêtres)"
+        lastMessage = L10n.t(.peekInterruptedRestored, snap.count)
     }
 
     /// Probe AX trust. Pass `prompt: true` once at launch to trigger the system dialog.
@@ -1263,14 +1309,14 @@ final class AppModel {
             }
             stopAccessibilityPolling()
             if !wasTrusted {
-                lastMessage = "Accessibility granted"
+                lastMessage = L10n.t(.accessibilityGrantedMsg)
                 LayoutWheelController.shared.startMonitor()
                 if greenButtonMaximizeEnabled {
                     setGreenButtonMaximizeEnabled(true)
                 }
             }
         } else {
-            lastError = UserFacingCopy.applyFailure("Accessibility isn’t active for this TileKit build.")
+            lastError = UserFacingCopy.applyFailure(L10n.t(.accessibilityNotActiveBuild))
             startAccessibilityPolling()
         }
     }
@@ -1378,6 +1424,18 @@ final class AppModel {
         Task { await refreshAsync(force: force) }
     }
 
+    /// Menu header: rediscover windows on this desk; if tiled, reapply so new apps join the pave.
+    func rescanDesk() {
+        guard !isBusy else { return }
+        if case let .managed(kind, _) = deskChrome {
+            lastMessage = L10n.t(.menuRescanDesk)
+            apply(kind)
+            return
+        }
+        refresh(force: true)
+        lastMessage = L10n.t(.menuRescanDesk)
+    }
+
     /// Synchronous path for panel open — needs data before seeding focus.
     func refreshSync(force: Bool = false) {
         let now = Date()
@@ -1476,6 +1534,7 @@ final class AppModel {
         refreshUndoAvailability()
         cachedThumbnails.removeAll()
         updateMenuBarIcon()
+        ModifierHoldMonitor.shared.setDeskManaged(isPlacementDeskManaged)
     }
 
     private func applyLoadedSpaceConfigIfNeeded() {
@@ -1515,7 +1574,7 @@ final class AppModel {
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         mainApp = (trimmed?.isEmpty == false) ? trimmed : nil
         persistCurrentSpaceConfig(preferredLayout: activeKind?.rawValue ?? preferredLayoutName)
-        lastMessage = mainApp.map { "Main window: \($0)" } ?? "Main window: frontmost"
+        lastMessage = mainApp.map { L10n.t(.mainWindowNamed, $0) } ?? L10n.t(.mainWindowFrontmost)
         lastError = ""
     }
 
@@ -1569,8 +1628,8 @@ final class AppModel {
         )
         setMainApp(next)
         if focusedIntent?.usesPrimaryPane == true {
-            lastMessage = next.map { "App principale: \($0) · Return pour appliquer" }
-                ?? "App principale: frontmost · Return pour appliquer"
+            lastMessage = next.map { L10n.t(.mainAppReturnToApply, $0) }
+                ?? L10n.t(.mainAppFrontmostReturn)
         }
     }
 
@@ -1617,7 +1676,7 @@ final class AppModel {
     func pinFrontmostAsMain() {
         let report = WindowOpsService.perform(.main(pinOnly: false), apply: true)
         if report.ok {
-            lastMessage = "PRINCIPAL · \(report.message)"
+            lastMessage = L10n.t(.principalBanner, report.message)
             lastError = ""
             if let sid = primarySpaceID {
                 let resolved = MainWindowService.resolve(
@@ -1641,7 +1700,7 @@ final class AppModel {
         let target = WindowTarget(id: id)
         let report = WindowOpsService.perform(.main(pinOnly: true), apply: true, target: target)
         if report.ok {
-            lastMessage = "PRINCIPAL · \(report.message)"
+            lastMessage = L10n.t(.principalBanner, report.message)
             lastError = ""
             if let window = eligibleWindows.first(where: { $0.id == id }) {
                 mainApp = window.ownerName
@@ -1679,7 +1738,7 @@ final class AppModel {
         placementTargetWindowID = window.id
         placementTargetPID = window.pid
         placementTargetAvailable = true
-        lastMessage = "PRINCIPAL · \(window.ownerName) (épinglée)"
+        lastMessage = L10n.t(.principalPinnedNamed, window.ownerName)
         lastError = ""
         refresh(force: true)
     }
@@ -1694,7 +1753,7 @@ final class AppModel {
         }
         let report = WindowOpsService.perform(.mainClear, apply: true)
         if report.ok || report.message.contains("not managed") || report.message.contains("daemon not running") {
-            lastMessage = "Principal : frontmost"
+            lastMessage = L10n.t(.principalFrontmost)
             lastError = ""
         } else {
             lastError = report.message
@@ -1752,7 +1811,7 @@ final class AppModel {
             undoLabel = tx.displayName
         } else {
             canUndo = false
-            undoLabel = "Annuler"
+            undoLabel = L10n.t(.menuUndo)
         }
     }
 
@@ -1934,19 +1993,19 @@ final class AppModel {
             let report = try ApplyService.undo(spaceID: spaceID, transactionID: nil)
             await operations.finishSucceeded()
             await publishOperationState()
-            lastMessage = "Restored \(report.applied.filter(\.success).count) window(s)"
+            lastMessage = L10n.t(.undoRestoredCount, report.applied.filter(\.success).count)
             lastError = ""
             await refreshAsync(force: true)
             return true
         } catch let error as OperationCoordinatorError where error == .alreadyInFlight {
-            lastError = "Another operation is already running"
+            lastError = L10n.t(.operationBusyMsg)
             lastMessage = lastError
             await publishOperationState()
             return false
         } catch {
             await operations.finishFailed(detail: String(describing: error))
             await publishOperationState()
-            lastError = UserFacingCopy.applyFailure("Undo failed: \(error)")
+            lastError = UserFacingCopy.applyFailure(L10n.t(.undoFailedDetail, "\(error)"))
             lastMessage = lastError
             await refreshAsync(force: true)
             return false
@@ -2002,7 +2061,7 @@ final class AppModel {
     @discardableResult
     private func startDaemonIfNeededAsync() async -> Bool {
         if ServiceController.status().running {
-            lastMessage = "Daemon already running"
+            lastMessage = L10n.t(.daemonAlreadyRunningMsg)
             return true
         }
         do {
@@ -2016,14 +2075,14 @@ final class AppModel {
                     }
                 }
             }
-            lastMessage = "Started tilekitd pid=\(pid)"
+            lastMessage = L10n.t(.daemonStartedPid, pid)
             refresh(force: true)
             return true
         } catch ServiceControllerError.alreadyRunning(let pid) {
-            lastMessage = "Already running pid=\(pid)"
+            lastMessage = L10n.t(.daemonAlreadyRunningPid, pid)
             return true
         } catch {
-            lastError = "Start failed: \(error)"
+            lastError = L10n.t(.daemonStartFailed, "\(error)")
             lastMessage = lastError
             return false
         }
@@ -2043,11 +2102,11 @@ final class AppModel {
                         }
                     }
                 }
-                lastMessage = "Daemon stopped"
+                lastMessage = L10n.t(.daemonStoppedMsg)
             } catch ServiceControllerError.notRunning {
-                lastMessage = "Daemon was not running"
+                lastMessage = L10n.t(.daemonWasNotRunning)
             } catch {
-                lastError = "Stop failed: \(error)"
+                lastError = L10n.t(.daemonStopFailed, "\(error)")
                 lastMessage = lastError
             }
             refresh(force: true)
@@ -2064,7 +2123,7 @@ final class AppModel {
         lastError = ""
         let evaluation = LayoutAdvisor.evaluate(kind: kind, context: advisorContext)
         if !evaluation.isCompatible, LayoutRegistry.descriptor(for: kind).mutatesWindows {
-            lastError = UserFacingCopy.applyFailure("Incompatible: \(evaluation.reasons.joined(separator: "; "))")
+            lastError = UserFacingCopy.applyFailure(L10n.t(.incompatibleDetail, evaluation.reasons.joined(separator: "; ")))
             lastMessage = lastError
             return false
         }
@@ -2096,7 +2155,7 @@ final class AppModel {
                 guard started else {
                     await operations.finishFailed(detail: "daemon not running")
                     await publishOperationState()
-                    lastError = UserFacingCopy.applyFailure("Cannot apply — daemon not running")
+                    lastError = UserFacingCopy.applyFailure(L10n.t(.applyCannotDaemon))
                     lastMessage = lastError
                     return false
                 }
@@ -2130,26 +2189,26 @@ final class AppModel {
             }
             await operations.finishFailed(detail: response.message)
             await publishOperationState()
-            lastError = UserFacingCopy.applyFailure("Apply failed: \(response.message)")
+            lastError = UserFacingCopy.applyFailure(L10n.t(.applyFailedDetail, response.message))
             lastMessage = lastError
             refresh(force: true)
             return false
         } catch let error as OperationCoordinatorError where error == .alreadyInFlight {
-            lastError = "Another layout operation is already running"
+            lastError = L10n.t(.operationBusyMsg)
             lastMessage = lastError
             await publishOperationState()
             return false
         } catch let error as OperationCoordinatorError where error == .timedOut {
             await operations.finishFailed(detail: "timed out")
             await publishOperationState()
-            lastError = UserFacingCopy.applyFailure("Apply failed: timed out")
+            lastError = UserFacingCopy.applyFailure(L10n.t(.applyTimedOut))
             lastMessage = lastError
             refresh(force: true)
             return false
         } catch {
             await operations.finishFailed(detail: String(describing: error))
             await publishOperationState()
-            lastError = UserFacingCopy.applyFailure("Apply failed: \(error)")
+            lastError = UserFacingCopy.applyFailure(L10n.t(.applyFailedDetail, "\(error)"))
             lastMessage = lastError
             refresh(force: true)
             return false
@@ -2172,17 +2231,17 @@ final class AppModel {
                     lastMessage = response.message
                 } else {
                     await operations.finishFailed(detail: response.message)
-                    lastError = UserFacingCopy.applyFailure("Off failed: \(response.message)")
+                    lastError = UserFacingCopy.applyFailure(L10n.t(.offFailedDetail, response.message))
                     lastMessage = lastError
                 }
                 await publishOperationState()
             } catch let error as OperationCoordinatorError where error == .alreadyInFlight {
-                lastError = "Another operation is already running"
+                lastError = L10n.t(.operationBusyMsg)
                 lastMessage = lastError
             } catch {
                 await operations.finishFailed(detail: String(describing: error))
                 await publishOperationState()
-                lastError = UserFacingCopy.applyFailure("Off failed: \(error)")
+                lastError = UserFacingCopy.applyFailure(L10n.t(.offFailedDetail, "\(error)"))
                 lastMessage = lastError
             }
             refresh(force: true)
@@ -2201,7 +2260,7 @@ final class AppModel {
         }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(command, forType: .string)
-        lastMessage = "Copied: \(command)"
+        lastMessage = L10n.t(.copiedCommandMsg, command)
     }
 
     private func shellQuote(_ value: String) -> String {

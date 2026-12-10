@@ -42,6 +42,8 @@ TileKit does **not** disable SIP and does **not** ship yabai’s scripting-addit
 
 Placement snaps and AX `setFrame` discipline are **reimplemented** from observable behavior and public Accessibility patterns. No Rectangle sources are vendored in this tree.
 
+Edge drag-to-snap (window-only move detection, zone preview, ⌘ suppress, shared-edge dwell) follows the same MIT-licensed approach as Rectangle’s `SnappingManager` — reimplemented; no Rectangle sources are copied.
+
 ```
 MIT License
 

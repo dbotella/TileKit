@@ -73,7 +73,7 @@ final class InputInterceptionController {
             HotkeyMonitor.shared.stop()
             if announce {
                 model?.lastMessage = L10n.t(.interceptionSuspended)
-                model?.hotkeyStatus = "suspendu"
+                model?.hotkeyStatus = L10n.t(.hotkeyStatusSuspended)
             }
         } else {
             resumeIfAllowed() // includes Carbon ⌃⌥T backup via HotkeyMonitor

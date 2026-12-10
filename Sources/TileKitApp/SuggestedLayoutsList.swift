@@ -18,7 +18,7 @@ struct SuggestedLayoutsList: View {
     }
 
     var body: some View {
-        TileKitSectionCard(title: "Suggestions") {
+        TileKitSectionCard(title: L10n.t(.suggestionsSection)) {
             if model.previewWindowCount == 0 {
                 Text(L10n.t(.noEligibleWindows))
                     .tkFont(.callout)
@@ -93,7 +93,7 @@ struct SuggestedLayoutsList: View {
             evaluation: LayoutAdvisor.evaluate(kind: kind, context: model.advisorContext),
             context: model.advisorContext
         ))
-        .accessibilityLabel("Suggestion \(rank) : \(model.intentLabel(for: kind))")
+        .accessibilityLabel(L10n.t(.accessibilitySuggestionRankNamed, rank, model.intentLabel(for: kind)))
     }
 
     private func suggestionRow(kind: LayoutKind, rank: Int) -> some View {
@@ -126,7 +126,7 @@ struct SuggestedLayoutsList: View {
                             RoundedRectangle(cornerRadius: 4)
                                 .strokeBorder(TileKitTheme.border, lineWidth: 1)
                         )
-                        .accessibilityLabel("Shortcut \(rank)")
+                        .accessibilityLabel(L10n.t(.accessibilityShortcutRank, rank))
                 }
 
                 LayoutGlyphView(
@@ -173,6 +173,6 @@ struct SuggestedLayoutsList: View {
         .buttonStyle(.plain)
         .disabled(state == .incompatible || model.isBusy)
         .help(LayoutAdvisor.explanation(kind: kind, context: model.advisorContext))
-        .accessibilityLabel("Suggestion : \(model.intentLabel(for: kind))")
+        .accessibilityLabel(L10n.t(.accessibilitySuggestionNamed, model.intentLabel(for: kind)))
     }
 }

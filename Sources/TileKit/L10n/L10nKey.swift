@@ -179,6 +179,13 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case wheelAimWithMouseDetail
     case wheelExpertFlickToggle
     case wheelExpertFlickDetail
+    case edgeSnapToggle
+    case edgeSnapToggleDetail
+    case edgeSnapAssistTitle
+    case edgeSnapAssistDetail
+    case edgeSnapAssistKeys
+    case cornerDwellToggle
+    case cornerDwellToggleDetail
     case placementWheelHoldToggle
     case placementWheelHoldToggleDetail
     case placementWheelActive
@@ -256,6 +263,8 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case menuIgnoredAppOff
     case menuMasterPauseHelp
     case menuMasterResumeHelp
+    case menuRescanDesk
+    case menuRescanDeskHelp
     case menuBarHiddenDetail
     case menuStopPavingConfirm
     case menuStopPavingConfirmAction
@@ -507,4 +516,168 @@ public enum L10nKey: String, CaseIterable, Sendable {
     case removeLastCell
     case appLabel
     case duplicate
+    // Hardcoded UI leftovers (0.28.11)
+    case saveAction
+    case gotIt
+    case suggestionsSection
+    case emptyCellShort
+    case composerNewRecipe
+    case composerEditRecipe
+    case settingsSearchEmptyTitle
+    case settingsSearchEmptyDetail
+    case wheelAccessibilityLabel
+    case recommendedLabel
+    case accessibilitySuggestionRank
+    case accessibilitySuggestionRankNamed
+    case accessibilitySuggestionNamed
+    case accessibilityShortcutRank
+    case accessibilityUndoNamed
+    case accessibilityThemePreview
+    case themeSwatchAccent
+    case themeSwatchFocus
+    case themeSwatchWarn
+    case themeSwatchDanger
+    case themePreviewSystemMaterials
+    case themePreviewOpaquePalette
+    case themeProtanopia
+    case themeTritanopia
+    case themeAchromatopsia
+    case themeProtanopiaDetail
+    case themeTritanopiaDetail
+    case themeAchromatopsiaDetail
+    case wheelCornerDragBanner
+    case wheelCornerAnchoredBanner
+    case wheelNoHistoryOnSpace
+    case wheelHistoryRestoreBanner
+    case wheelSketchCasesBanner
+    case wheelSketchRatioBanner
+    case wheelPeekHoldBanner
+    case wheelRestoredLayout
+    case wheelSketchIntentLabel
+    case wheelSketchLeafCount
+    case wheelHistoryChip
+    case wheelRecoWas
+    case wheelRefineLayer
+    case ratioCycleMainCenterOnly
+    case textScaleToast
+    case fillCellsMessage
+    case recipeNameRequired
+    case deskSavedNamed
+    case deskSaveFailed
+    case deskDuplicatedNamed
+    case deskRecalledLayoutOnly
+    case deskRecalledNamed
+    case deskDeletedNamed
+    case deskApplyFailed
+    case fillFailed
+    case greenButtonMaximizeOn
+    case greenButtonMaximizeOff
+    case greenButtonMaximizeStartFailed
+    case failureShort
+    case peekInterruptedRestored
+    case accessibilityGrantedMsg
+    case accessibilityNotActiveBuild
+    case mainWindowNamed
+    case mainWindowFrontmost
+    case mainAppReturnToApply
+    case mainAppFrontmostReturn
+    case principalBanner
+    case principalPinnedNamed
+    case principalFrontmost
+    case undoRestoredCount
+    case daemonAlreadyRunningMsg
+    case daemonStartedPid
+    case daemonAlreadyRunningPid
+    case daemonStartFailed
+    case daemonStoppedMsg
+    case daemonWasNotRunning
+    case daemonStopFailed
+    case copiedCommandMsg
+    case hotkeyStatusSuspended
+    case secureInputActiveBanner
+    case secureInputSuffix
+    case interceptionSuspendedSettings
+    case accessibilityRequiredWheel
+    case accessibilityRequiredGreenButton
+    case greenButtonTapFailed
+    case greenButtonActionMsg
+    case greenButtonErrorMsg
+    case snapFailed
+    case placementReleaseModifiers
+    case applyCouldNotLayout
+    case menuDetachAndPlace
+    case menuPlacementSectionNamed
+    case menuNoWindowShort
+    case menuUntiledLower
+    case mainNoneLine
+    case mainHumanLine
+    case mainMenuEmpty
+    case mainMenuNamed
+    case ratioSidebarWord
+    case ratioWideWord
+    case keyTokenSpace
+    case keyTokenScroll
+    case keyTokenCornerDrag
+    case keyTokenScreenCorner
+    case keyTokenOrRelease
+    case keyTokenOrClick
+    case keyTokenClick
+    case keyTokenOr
+    case keyTokenFill
+    case keyTokenGreenOption
+    case hotkeyUnavailableStatus
+    case hotkeyRegistrationFailed
+    case undoFailedDetail
+    case applyTimedOut
+    case applyFailedDetail
+    case applyCannotDaemon
+    case offFailedDetail
+    case incompatibleDetail
+    case operationBusyMsg
+    case deskApplyFailedDetail
+    // Advisor reasons (suggested layouts help)
+    case advisorNotEnoughRoom
+    case advisorNoWindows
+    case advisorSimpleSingle
+    case advisorGoodFitNamed
+    case advisorNothingToTile
+    case advisorLeavesUnmanaged
+    case advisorIdealSingle
+    case advisorBetterSingle
+    case advisorIdealPair
+    case advisorFewWindows
+    case advisorIdealThirds
+    case advisorAroundThirds
+    case advisorIdealGrid
+    case advisorNeedsFour
+    case advisorIdealSeveral
+    case advisorGrowsWithWindows
+    case advisorStrongMatch
+    case advisorUsableMatch
+    case advisorCellsBelowMin
+    case advisorCellsFit
+    case advisorSuitedWide
+    case advisorSuitedLandscape
+    case advisorRowsWasteWide
+    case advisorRowsLessNatural
+    case advisorSuitedTall
+    case advisorTooManyColumnsTall
+    case advisorTooManyStripsNarrow
+    case advisorKeepsPrimaryNarrow
+    case advisorColumnsTooTight
+    // Residual UI leftovers (inventory follow-up)
+    case undoWindowOpNamed
+    case undoWindowOp
+    case undoLayoutFallback
+    case hotkeyConflictSuffix
+    case bannerCarbonConflict
+    case placementShortcutOn
+    case placementShortcutOff
+    case composerDuplicateName
+    case spaceSummaryLine
+    case spaceSummaryOffLine
+    case hotkeyChipHold
+    case hotkeyChipPlace
+    case hotkeyChipBoth
+    case discoveryToast
 }

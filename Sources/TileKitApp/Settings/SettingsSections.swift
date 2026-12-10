@@ -406,11 +406,11 @@ struct AppChromeSwatchPreview: View {
                 .fill(chrome.panelBackground)
                 .overlay {
                     HStack(spacing: 10) {
-                        swatch(chrome.accent, "Accent")
-                        swatch(chrome.focus, "Focus")
+                        swatch(chrome.accent, L10n.t(.themeSwatchAccent))
+                        swatch(chrome.focus, L10n.t(.themeSwatchFocus))
                         swatch(chrome.ok, "OK")
-                        swatch(chrome.warn, "Warn")
-                        swatch(chrome.danger, "Danger")
+                        swatch(chrome.warn, L10n.t(.themeSwatchWarn))
+                        swatch(chrome.danger, L10n.t(.themeSwatchDanger))
                     }
                     .padding(12)
                 }
@@ -420,13 +420,13 @@ struct AppChromeSwatchPreview: View {
                         .strokeBorder(chrome.border, lineWidth: 1)
                 )
             Text(chrome.usesSystemMaterials
-                 ? "Matériaux système (Clair / Sombre / Auto)."
-                 : "Palette opaque — Clair/Sombre forcé pour ce préréglage.")
+                 ? L10n.t(.themePreviewSystemMaterials)
+                 : L10n.t(.themePreviewOpaquePalette))
                 .tkFont(.caption2)
                 .foregroundStyle(TileKitTheme.textSecondary)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Aperçu du thème \(chrome.preset.displayName)")
+        .accessibilityLabel(L10n.t(.accessibilityThemePreview, chrome.preset.displayName))
     }
 
     private func swatch(_ color: Color, _ label: String) -> some View {
@@ -451,6 +451,30 @@ struct WheelSettingsView: View {
         VStack(alignment: .leading, spacing: TileKitTheme.spaceL) {
             TileKitSectionCard(title: L10n.t(.wheelActivationSection)) {
                 VStack(alignment: .leading, spacing: TileKitTheme.spaceS) {
+                    Toggle(
+                        L10n.t(.edgeSnapToggle),
+                        isOn: Binding(
+                            get: { model.edgeSnapEnabled },
+                            set: { model.setEdgeSnapEnabled($0) }
+                        )
+                    )
+                    Text(L10n.t(.edgeSnapToggleDetail))
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+
+                    Toggle(
+                        L10n.t(.cornerDwellToggle),
+                        isOn: Binding(
+                            get: { model.cornerDwellEnabled },
+                            set: { model.setCornerDwellEnabled($0) }
+                        )
+                    )
+                    Text(L10n.t(.cornerDwellToggleDetail))
+                        .tkFont(.caption)
+                        .foregroundStyle(TileKitTheme.textSecondary)
+
+                    Divider().padding(.vertical, 4)
+
                     Toggle(
                         L10n.t(.wheelHoldToggle),
                         isOn: Binding(

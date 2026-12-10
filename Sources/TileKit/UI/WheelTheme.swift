@@ -34,34 +34,42 @@ public enum WheelThemePreset: String, CaseIterable, Codable, Sendable, Identifia
     }
 
     public var displayName: String {
+        displayName(language: AppLanguageStore.resolved())
+    }
+
+    public func displayName(language: TileKitLanguage) -> String {
         switch self {
-        case .system: return "Système"
-        case .darkOpaque: return "Sombre opaque"
-        case .lightOpaque: return "Clair opaque"
-        case .highContrast: return "Contraste élevé"
-        case .colorblind: return "Deutéranopie (R–V)"
-        case .protanopia: return "Protanopie (R–V)"
-        case .tritanopia: return "Tritanopie (B–J)"
-        case .achromatopsia: return "Achromatopsie"
-        case .catppuccin: return "Catppuccin"
-        case .material: return "Material"
-        case .dracula: return "Dracula"
+        case .system: return L10n.t(.themeSystem, language: language)
+        case .darkOpaque: return L10n.t(.themeDarkOpaque, language: language)
+        case .lightOpaque: return L10n.t(.themeLightOpaque, language: language)
+        case .highContrast: return L10n.t(.themeHighContrast, language: language)
+        case .colorblind: return L10n.t(.themeColorblind, language: language)
+        case .protanopia: return L10n.t(.themeProtanopia, language: language)
+        case .tritanopia: return L10n.t(.themeTritanopia, language: language)
+        case .achromatopsia: return L10n.t(.themeAchromatopsia, language: language)
+        case .catppuccin: return L10n.t(.themeCatppuccin, language: language)
+        case .material: return L10n.t(.themeMaterial, language: language)
+        case .dracula: return L10n.t(.themeDracula, language: language)
         }
     }
 
     public var detail: String {
+        detail(language: AppLanguageStore.resolved())
+    }
+
+    public func detail(language: TileKitLanguage) -> String {
         switch self {
-        case .system: return "Toute l’app — matériaux système, accent pétrole"
-        case .darkOpaque: return "Toute l’app — fond noir dense, texte blanc"
-        case .lightOpaque: return "Toute l’app — fond clair dense, texte sombre"
-        case .highContrast: return "Toute l’app — fond plein, contours épais"
-        case .colorblind: return "Rouge–vert (vert altéré/absent) — bleu + jaune/orange, jamais rouge vs vert"
-        case .protanopia: return "Rouge–vert (rouge atténué/absent) — cyan + jaune, éviter les rouges sombres"
-        case .tritanopia: return "Bleu–jaune — magenta/rouge + vert, éviter les paires bleu/jaune"
-        case .achromatopsia: return "Sans couleurs — gris et luminance uniquement (forme + contraste)"
-        case .catppuccin: return "Toute l’app — Catppuccin Mocha (pastel sombre)"
-        case .material: return "Toute l’app — Material Ocean (cyan / violet)"
-        case .dracula: return "Toute l’app — Dracula (#282A36)"
+        case .system: return L10n.t(.themeSystemDetail, language: language)
+        case .darkOpaque: return L10n.t(.themeDarkOpaqueDetail, language: language)
+        case .lightOpaque: return L10n.t(.themeLightOpaqueDetail, language: language)
+        case .highContrast: return L10n.t(.themeHighContrastDetail, language: language)
+        case .colorblind: return L10n.t(.themeColorblindDetail, language: language)
+        case .protanopia: return L10n.t(.themeProtanopiaDetail, language: language)
+        case .tritanopia: return L10n.t(.themeTritanopiaDetail, language: language)
+        case .achromatopsia: return L10n.t(.themeAchromatopsiaDetail, language: language)
+        case .catppuccin: return L10n.t(.themeCatppuccinDetail, language: language)
+        case .material: return L10n.t(.themeMaterialDetail, language: language)
+        case .dracula: return L10n.t(.themeDraculaDetail, language: language)
         }
     }
 }

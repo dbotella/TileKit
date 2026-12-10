@@ -103,8 +103,8 @@ struct SettingsRoot: View {
         } else {
             TileKitEmptyState(
                 symbol: "magnifyingglass",
-                title: "Aucun résultat",
-                detail: "Essaie un autre terme, ou efface la recherche."
+                title: L10n.t(.settingsSearchEmptyTitle),
+                detail: L10n.t(.settingsSearchEmptyDetail)
             )
         }
     }

@@ -147,7 +147,7 @@ public enum KeybindingCatalog {
             entry("global.passthrough", .global, .positioning, ["⌃⌥", "←→↑↓"]),
             entry("global.mainPin", .global, .organization, ["⌃⌥", "M"]),
             entry("global.stopTiling", .global, .organization, ["⌃⌥", "O"]),
-            entry("global.cornerDrag", .global, .organization, ["Glisser → coin"]),
+            entry("global.cornerDrag", .global, .organization, [L10n.t(.keyTokenCornerDrag)]),
         ]
 
         // Paving: once layouts + links to dynamic tiling.
@@ -173,16 +173,16 @@ public enum KeybindingCatalog {
             entry("wheel.main", .wheel, .wheel, [chrome.left]),
             entry("wheel.bsp", .wheel, .wheel, [chrome.down]),
             entry("wheel.equal", .wheel, .wheel, [chrome.right]),
-            entry("wheel.suggest", .wheel, .wheel, ["Espace"]),
+            entry("wheel.suggest", .wheel, .wheel, [L10n.t(.keyTokenSpace)]),
             entry("wheel.tab", .wheel, .wheel, ["Tab"]),
             entry("wheel.refine", .wheel, .wheel, ["R"]),
-            entry("wheel.scroll", .wheel, .wheel, ["Molette"]),
-            entry("wheel.history", .wheel, .wheel, ["⇧", "Molette"]),
-            entry("wheel.peek", .wheel, .wheel, ["P", "ou", "`"]),
+            entry("wheel.scroll", .wheel, .wheel, [L10n.t(.keyTokenScroll)]),
+            entry("wheel.history", .wheel, .wheel, ["⇧", L10n.t(.keyTokenScroll)]),
+            entry("wheel.peek", .wheel, .wheel, ["P", L10n.t(.keyTokenOr), "`"]),
             entry("wheel.sketch", .wheel, .wheel, ["X"]),
-            entry("wheel.corner", .wheel, .wheel, ["Coin d’écran"]),
-            entry("wheel.apply", .wheel, .navigation, ["⏎", "ou relâcher ⌃⌥"]),
-            entry("wheel.cancel", .wheel, .navigation, ["Esc", "ou clic"]),
+            entry("wheel.corner", .wheel, .wheel, [L10n.t(.keyTokenScreenCorner)]),
+            entry("wheel.apply", .wheel, .navigation, ["⏎", L10n.t(.keyTokenOrRelease)]),
+            entry("wheel.cancel", .wheel, .navigation, ["Esc", L10n.t(.keyTokenOrClick)]),
 
             entry("selector.move", .selector, .organization, ["←", "→", "↑", "↓"]),
             entry("selector.vim", .selector, .organization, ["H", "J", "K", "L"]),
@@ -190,18 +190,18 @@ public enum KeybindingCatalog {
             entry("selector.ratio", .selector, .organization, ["R"]),
             entry("selector.mainApp", .selector, .organization, ["⌥", "↑", "/", "↓"]),
             entry("selector.edge", .selector, .organization, ["⌥", "←", "/", "→"]),
-            entry("selector.optionClick", .selector, .organization, ["⌥", "clic"]),
+            entry("selector.optionClick", .selector, .organization, ["⌥", L10n.t(.keyTokenClick)]),
             entry("selector.apply", .selector, .navigation, ["⏎"]),
             entry("selector.dismiss", .selector, .navigation, ["Esc"]),
-            entry("selector.help", .selector, .navigation, ["?", "ou", "⌘", "/"]),
+            entry("selector.help", .selector, .navigation, ["?", L10n.t(.keyTokenOr), "⌘", "/"]),
 
             entry("app.settings", .app, .application, ["⌘", ","]),
             entry("app.quit", .app, .application, ["⌘", "Q"]),
             entry("app.help", .app, .application, ["⌘", "/"]),
             entry("app.textUp", .app, .application, ["⌘", "+"]),
             entry("app.textDown", .app, .application, ["⌘", "−"]),
-            entry("app.fill", .app, .application, ["Remplir…"]),
-            entry("app.greenOption", .app, .positioning, ["⌥", "+ bouton vert"]),
+            entry("app.fill", .app, .application, [L10n.t(.keyTokenFill)]),
+            entry("app.greenOption", .app, .positioning, [L10n.t(.keyTokenGreenOption)]),
         ])
 
         return result

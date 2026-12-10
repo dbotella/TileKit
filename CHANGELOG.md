@@ -2,6 +2,50 @@
 
 All notable changes to the public TileKit tree are recorded here (English).
 
+## [0.28.21] — 2026-12-09 — Full Snap Assist + honest tiled preview
+
+### Added
+
+- **Snap Assist** after a free-desk half: picker in the free zone, app icons, live fill preview, ↑↓ / Tab, 1–9, ⏎, Esc, hover.
+
+### Fixed
+
+- Tiled desk: corners / bottom no longer arm; left / right / top show the real pave preview (main + stack), matching apply.
+
+### Changed
+
+- README / discovery toast lead with drag-to-edge.
+- Version **0.28.21**.
+
+## [0.28.20] — 2026-12-08 — Edge drag-snap + menu rescan
+
+### Added
+
+- **Drag window to edge** (Windows / Rectangle style): translucent preview, halves / quarters / thirds / maximize, ⌘ to suppress, dwell on shared multi-display edges.
+- Tiled desk: half / maximize promotes main (no floating window over the pave).
+- **Snap Assist** after a half (pick another window for the free zone).
+- Menu header **rescan desk** button (next to pause).
+- Corner dwell → wheel: off by default (avoids mode conflict with edge snap).
+
+### Note
+
+- ADR 028: identify / frame off the tap callback; zone hit-test only on drag.
+- MIT-inspired by Rectangle `SnappingManager` (third-party notice updated).
+- Version **0.28.20**.
+
+## [0.28.19] — 2026-12-08 — L10n leftovers
+
+### Changed
+
+- Undo, Space summary, hotkey chips, Carbon conflict, discovery toast, composer duplicate, placement ON/OFF strings.
+
+## [0.28.18] — 2026-12-08 — End of hard-coded UI strings
+
+### Changed
+
+- UI, HUD, menu, toasts, a11y, themes, snaps, advisor reasons → `L10n` (+147 ES/PT keys).
+- CLI `tilectl` and internal ids stay English.
+
 ## [0.28.17] — 2026-12-08 — Menu submenus restored
 
 ### Fixed

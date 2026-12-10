@@ -115,7 +115,7 @@ public enum PlacementApplyService {
             return PlacementApplyReport(
                 action: action,
                 success: false,
-                detail: "Quarters are unavailable on a tiled desk",
+                detail: L10n.t(.placementCornerUnavailable),
                 mode: .unavailable
             )
         }

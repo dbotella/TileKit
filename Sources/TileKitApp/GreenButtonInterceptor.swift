@@ -38,7 +38,7 @@ final class GreenButtonInterceptor: @unchecked Sendable {
             return
         }
         guard AccessibilityTrust.report(prompt: true).trusted else {
-            lastError = "Accessibility required for green-button maximize"
+            lastError = L10n.t(.accessibilityRequiredGreenButton)
             isEnabled = false
             return
         }
@@ -58,7 +58,7 @@ final class GreenButtonInterceptor: @unchecked Sendable {
             callback: callback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
         ) else {
-            lastError = "Failed to create event tap (Accessibility?)"
+            lastError = L10n.t(.greenButtonTapFailed)
             isEnabled = false
             return
         }
@@ -168,10 +168,10 @@ final class GreenButtonInterceptor: @unchecked Sendable {
     private static func executeMaximize(window: AXUIElement, windowID: UInt32, pid: pid_t) {
         do {
             let report = try MaximizeService.toggle(element: window, windowID: windowID, pid: pid)
-            AppSession.model.lastMessage = "Green button \(report.action) window \(report.windowID)"
-            AppSession.model.lastError = report.success ? "" : (report.detail ?? "Maximize failed")
+            AppSession.model.lastMessage = L10n.t(.greenButtonActionMsg, "\(report.action)", report.windowID)
+            AppSession.model.lastError = report.success ? "" : (report.detail ?? L10n.t(.failureShort))
         } catch {
-            AppSession.model.lastError = "Green button: \(error)"
+            AppSession.model.lastError = L10n.t(.greenButtonErrorMsg, "\(error)")
         }
     }
 

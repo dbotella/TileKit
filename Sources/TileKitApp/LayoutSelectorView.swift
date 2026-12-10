@@ -339,7 +339,7 @@ struct LayoutSelectorView: View {
                             .padding(.vertical, 1)
                             .background(TileKitTheme.suggest, in: Capsule())
                             .padding(4)
-                            .accessibilityLabel("Suggestion \(rank)")
+                            .accessibilityLabel(L10n.t(.accessibilitySuggestionRank, rank))
                     }
                 }
                 HStack(spacing: 3) {

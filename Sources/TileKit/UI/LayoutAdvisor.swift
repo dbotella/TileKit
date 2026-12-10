@@ -140,10 +140,10 @@ public enum LayoutAdvisor {
         if LayoutRegistry.descriptor(for: kind).mutatesWindows, context.windowCount > 0 {
             if geometry.smallestWidth + 0.5 < minW || geometry.smallestHeight + 0.5 < minH {
                 compatible = false
-                reasons.append("Cells would fall below the window minimum size")
+                reasons.append(L10n.t(.advisorCellsBelowMin))
                 score = min(score, 20)
             } else if compatible, minW > 0 || minH > 0 {
-                reasons.append("Cells fit the open windows")
+                reasons.append(L10n.t(.advisorCellsFit))
                 score = min(100, score + 4)
             }
         }
@@ -155,10 +155,10 @@ public enum LayoutAdvisor {
             case .columns, .thirds, .halfLeft, .halfRight, .twoThirdsLeft, .twoThirdsRight,
                  .sidebarLeft, .sidebarRight, .mainLeft, .mainRight, .centerMain:
                 score = min(100, score + (context.isUltrawide ? 12 : 4))
-                reasons.append(context.isUltrawide ? "Suited to a wide screen" : "Suited to a landscape desk")
+                reasons.append(context.isUltrawide ? L10n.t(.advisorSuitedWide) : L10n.t(.advisorSuitedLandscape))
             case .rows, .mainTop, .mainBottom, .topBanner:
                 score = max(0, score - (context.isUltrawide ? 18 : 6))
-                reasons.append(context.isUltrawide ? "Stacked rows waste a wide screen" : "Rows are less natural in landscape")
+                reasons.append(context.isUltrawide ? L10n.t(.advisorRowsWasteWide) : L10n.t(.advisorRowsLessNatural))
             default:
                 break
             }
@@ -166,10 +166,10 @@ public enum LayoutAdvisor {
             switch kind {
             case .rows, .mainTop, .mainBottom, .topBanner, .stack:
                 score = min(100, score + 10)
-                reasons.append("Suited to a tall screen")
+                reasons.append(L10n.t(.advisorSuitedTall))
             case .columns, .thirds, .sidebarLeft, .sidebarRight:
                 score = max(0, score - 12)
-                reasons.append("Too many columns for a tall screen")
+                reasons.append(L10n.t(.advisorTooManyColumnsTall))
             default:
                 break
             }
@@ -183,13 +183,13 @@ public enum LayoutAdvisor {
                 || ((kind == .quarters || kind == .quartersRight) && context.windowCount >= 4)
             if crampedVertical {
                 score = max(0, score - 14)
-                reasons.append("Too many vertical strips for this narrow desk")
+                reasons.append(L10n.t(.advisorTooManyStripsNarrow))
             } else if kind == .mainLeft || kind == .mainRight || kind == .halfLeft || kind == .halfRight
                 || kind == .twoThirdsLeft || kind == .twoThirdsRight
                 || kind == .bsp || kind == .sidebarLeft || kind == .sidebarRight
             {
                 score = min(100, score + 6)
-                reasons.append("Keeps a clear primary pane on a narrow desk")
+                reasons.append(L10n.t(.advisorKeepsPrimaryNarrow))
             }
         }
 
@@ -198,7 +198,7 @@ public enum LayoutAdvisor {
             let stripBudget = context.workArea.width / Double(max(context.windowCount, 1))
             if stripBudget < 320, kind == .columns || kind == .thirds {
                 score = max(0, score - 10)
-                reasons.append("Columns would be too tight")
+                reasons.append(L10n.t(.advisorColumnsTooTight))
             }
         }
 
@@ -219,39 +219,40 @@ public enum LayoutAdvisor {
     /// One plain-language sentence for Suggested rows (no scores / debug tokens).
     public static func userFacingReason(evaluation: LayoutEvaluation, context: AdvisorContext) -> String {
         if !evaluation.isCompatible {
-            return evaluation.reasons.first(where: { $0.localizedCaseInsensitiveContains("minimum") })
-                ?? "Not enough room for the open windows"
+            // Soft fit reason is first; prefer the concrete incompatibility that follows.
+            if evaluation.reasons.count > 1 {
+                return evaluation.reasons[1]
+            }
+            return evaluation.reasons.first ?? L10n.t(.advisorNotEnoughRoom)
         }
-        if let preferred = evaluation.reasons.first(where: {
-            $0.hasPrefix("Suited") || $0.hasPrefix("Ideal") || $0.hasPrefix("Keeps") || $0.hasPrefix("Good")
-        }) {
-            return preferred
+        if let first = evaluation.reasons.first {
+            return first
         }
         let n = context.windowCount
         let name = evaluation.kind.displayName
-        if n <= 0 { return "No windows to tile" }
-        if n == 1 { return "Simple layout for a single window" }
-        return "Good fit for \(n) windows — \(name)"
+        if n <= 0 { return L10n.t(.advisorNoWindows) }
+        if n == 1 { return L10n.t(.advisorSimpleSingle) }
+        return L10n.t(.advisorGoodFitNamed, n, name)
     }
 
     private static func countFitReason(kind: LayoutKind, windowCount: Int, base: Int) -> String {
         let n = windowCount
         switch kind {
         case .unmanaged:
-            return n == 0 ? "Nothing to tile on this Space" : "Leaves windows unmanaged"
+            return n == 0 ? L10n.t(.advisorNothingToTile) : L10n.t(.advisorLeavesUnmanaged)
         case .monocle, .stack:
-            return n == 1 ? "Ideal for a single window" : "Better when only one window is open"
+            return n == 1 ? L10n.t(.advisorIdealSingle) : L10n.t(.advisorBetterSingle)
         case .columns, .rows, .halfLeft, .halfRight, .mainLeft, .mainRight, .mainTop, .mainBottom,
              .twoThirdsLeft, .twoThirdsRight:
-            return n == 2 ? "Ideal for two windows side by side" : "Works well with a few open windows"
+            return n == 2 ? L10n.t(.advisorIdealPair) : L10n.t(.advisorFewWindows)
         case .thirds:
-            return n == 3 ? "Ideal for three equal columns" : "Built around three columns"
+            return n == 3 ? L10n.t(.advisorIdealThirds) : L10n.t(.advisorAroundThirds)
         case .quarters, .quartersRight, .grid:
-            return n >= 4 ? "Ideal for a 2×2 (or denser) grid" : "Needs at least four windows"
+            return n >= 4 ? L10n.t(.advisorIdealGrid) : L10n.t(.advisorNeedsFour)
         case .bsp:
-            return n >= 3 ? "Ideal for several windows on a large desk" : "Grows with each new window"
+            return n >= 3 ? L10n.t(.advisorIdealSeveral) : L10n.t(.advisorGrowsWithWindows)
         default:
-            return base >= 80 ? "Strong match for the current window count" : "Usable with the current window count"
+            return base >= 80 ? L10n.t(.advisorStrongMatch) : L10n.t(.advisorUsableMatch)
         }
     }
 

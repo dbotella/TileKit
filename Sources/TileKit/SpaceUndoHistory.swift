@@ -92,14 +92,14 @@ public struct UndoTransaction: Codable, Equatable, Sendable, Identifiable {
     public var displayName: String {
         switch kind {
         case .windowOp:
-            return appliedLayout.map { "fenêtre · \($0)" } ?? "fenêtre"
+            return appliedLayout.map { L10n.t(.undoWindowOpNamed, $0) } ?? L10n.t(.undoWindowOp)
         case .layout:
             if let appliedLayout,
                let kind = LayoutKind(rawValue: appliedLayout)
             {
                 return LayoutIntent.from(kind: kind, config: LayoutConfig()).displayLabel
             }
-            return appliedLayout ?? "disposition"
+            return appliedLayout ?? L10n.t(.undoLayoutFallback)
         }
     }
 

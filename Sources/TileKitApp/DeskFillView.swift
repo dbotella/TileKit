@@ -101,7 +101,7 @@ struct DeskFillView: View {
                     Text("\(index + 1)")
                         .tkFont(.caption2, weight: .bold)
                         .foregroundStyle(TileKitTheme.textSecondary)
-                    Text(name ?? "vide")
+                    Text(name ?? L10n.t(.emptyCellShort))
                         .tkFont(.caption, weight: .semibold)
                         .lineLimit(1)
                 }

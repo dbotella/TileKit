@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SelectorPanelController.shared.attach(model: AppSession.model)
         LayoutWheelController.shared.attach(model: AppSession.model)
         PlacementWheelController.shared.attach(model: AppSession.model)
+        EdgeSnapController.shared.attach(model: AppSession.model)
         AppSession.model.startSpaceMonitoring()
         // Core capability: probe AX at launch (may show the system prompt once).
         AppSession.model.checkAccessibility(prompt: true)
@@ -65,8 +66,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppSession.model.hotkeyStatus = "⌃⌥T"
             AppSession.model.refreshCarbonBindingStatuses()
         case .failed(let status):
-            AppSession.model.hotkeyStatus = "hotkey unavailable (\(status))"
-            AppSession.model.lastMessage = "Control-Option-T registration failed (status \(status))"
+            AppSession.model.hotkeyStatus = L10n.t(.hotkeyUnavailableStatus, "\(status)")
+            AppSession.model.lastMessage = L10n.t(.hotkeyRegistrationFailed, "\(status)")
             AppSession.model.refreshCarbonBindingStatuses()
         }
         InputInterceptionController.shared.attach(model: AppSession.model)
@@ -78,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             HotkeyMonitor.shared.stop()
             AppSession.model.refreshHotkeyStatusChip()
         } else {
-            AppSession.model.hotkeyStatus = "suspendu"
+            AppSession.model.hotkeyStatus = L10n.t(.hotkeyStatusSuspended)
         }
         AppSession.model.setGreenButtonMaximizeEnabled(AppSession.model.greenButtonMaximizeEnabled)
         AppSession.model.restoreOrphanPeekSnapshotIfNeeded()
@@ -311,13 +312,13 @@ struct MenuBarRoot: View {
             }
         } else if model.secureInputActive {
             TileKitErrorBanner(
-                message: "Saisie sécurisée active — maintiens indisponibles (snaps Carbon OK)"
+                message: L10n.t(.secureInputActiveBanner)
             ) { EmptyView() }
         } else if !model.carbonBindingFailures.isEmpty {
             // Provisional: only shows when RegisterEventHotKey fails (e.g. -9878).
             // Scenario B may show both apps succeed and both receive — needs prefs detect.
             TileKitErrorBanner(
-                message: "\(model.carbonBindingFailures.count) raccourci(s) Carbon en conflit (souvent Rectangle)"
+                message: L10n.t(.bannerCarbonConflict, model.carbonBindingFailures.count)
             ) { EmptyView() }
         } else if case .unavailable = model.deskChrome {
             TileKitErrorBanner(message: UserFacingCopy.unavailableSpaces())
@@ -453,6 +454,14 @@ struct MenuBarRoot: View {
                 enabled: model.canUndo && !model.isBusy
             ) {
                 model.undoLastLayout()
+            }
+            headerIconButton(
+                symbol: "arrow.clockwise",
+                help: L10n.t(.menuRescanDeskHelp),
+                accessibility: L10n.t(.menuRescanDesk),
+                enabled: !model.isBusy
+            ) {
+                model.rescanDesk()
             }
             headerIconButton(
                 symbol: masterOn ? "pause.circle" : "play.circle",

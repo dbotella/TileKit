@@ -134,10 +134,10 @@ struct LayoutWheelHUDView: View {
 
                 if !compact {
                     if session.layer == .refine, session.organization == .main {
-                        edgeChip(.left, title: "Gauche").offset(x: -98, y: 0)
-                        edgeChip(.right, title: "Droite").offset(x: 98, y: 0)
-                        edgeChip(.top, title: "Haut").offset(x: 0, y: -98)
-                        edgeChip(.bottom, title: "Bas").offset(x: 0, y: 98)
+                        edgeChip(.left, title: MainSidePreference.left.displayName()).offset(x: -98, y: 0)
+                        edgeChip(.right, title: MainSidePreference.right.displayName()).offset(x: 98, y: 0)
+                        edgeChip(.top, title: MainSidePreference.top.displayName()).offset(x: 0, y: -98)
+                        edgeChip(.bottom, title: MainSidePreference.bottom.displayName()).offset(x: 0, y: 98)
                     } else {
                         orgChip(.main, sector: .left).offset(x: -98, y: 0)
                         orgChip(.equal, sector: .right).offset(x: 98, y: 0)
@@ -165,7 +165,7 @@ struct LayoutWheelHUDView: View {
         }
         .frame(width: compact ? 260 : 400, height: compact ? 260 : (idleHelp ? 520 : 460))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Layout wheel")
+        .accessibilityLabel(L10n.t(.wheelAccessibilityLabel))
         .accessibilityValue(session.label + ". " + chrome.legendLines.joined(separator: ". "))
     }
 
@@ -226,7 +226,7 @@ struct LayoutWheelHUDView: View {
     private var hub: some View {
         VStack(spacing: 3) {
             keyCap(chrome.center, compact: true)
-            Text(session.organization == .advisor ? "Suggestion" : session.organization.displayName)
+            Text(session.organization == .advisor ? L10n.t(.orgAdvisor) : session.organization.displayName)
                 .font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(theme.textSecondary)
                 .textCase(.uppercase)
@@ -288,7 +288,7 @@ struct LayoutWheelHUDView: View {
                     Text("★")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(theme.recommendMark)
-                        .accessibilityLabel("Recommandé")
+                        .accessibilityLabel(L10n.t(.recommendedLabel))
                 }
             }
             OrganizationGlyph(organization: org, session: session, theme: theme)

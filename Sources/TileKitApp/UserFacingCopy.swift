@@ -18,9 +18,7 @@ enum UserFacingCopy {
         }
         if raw.hasPrefix("Apply failed: ") {
             let detail = String(raw.dropFirst("Apply failed: ".count))
-            return AppLanguageStore.resolved() == .french
-                ? "Impossible d’appliquer cette disposition. \(detail)"
-                : "Could not apply this layout. \(detail)"
+            return L10n.t(.applyCouldNotLayout, detail)
         }
         return raw.isEmpty ? L10n.t(.applyFailedGeneric) : raw
     }

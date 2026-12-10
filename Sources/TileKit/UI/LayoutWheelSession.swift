@@ -195,7 +195,7 @@ public struct LayoutWheelSession: Equatable, Sendable {
         }
         let withLayer: String
         if layer == .refine {
-            withLayer = "\(base) · refine"
+            withLayer = "\(base) · \(L10n.t(.wheelRefineLayer))"
         } else {
             withLayer = base
         }
@@ -203,7 +203,7 @@ public struct LayoutWheelSession: Equatable, Sendable {
             return selectedSector == .center ? "★ \(withLayer)" : withLayer
         }
         if let reco = recommendationLabel {
-            return "\(withLayer)  ·  reco était \(reco)"
+            return L10n.t(.wheelRecoWas, withLayer, reco)
         }
         return withLayer
     }
@@ -439,18 +439,18 @@ public struct LayoutWheelSession: Equatable, Sendable {
 
     private func edgeWord(_ edge: LayoutEdge) -> String {
         switch edge {
-        case .left: return "gauche"
-        case .right: return "droite"
-        case .top: return "haut"
-        case .bottom: return "bas"
+        case .left: return L10n.t(.edgeLeft)
+        case .right: return L10n.t(.edgeRight)
+        case .top: return L10n.t(.edgeTop)
+        case .bottom: return L10n.t(.edgeBottom)
         }
     }
 
     private func ratioWord(_ ratio: Double) -> String {
         if abs(ratio - 0.5) < 0.03 { return "½" }
         if abs(ratio - 2.0 / 3.0) < 0.03 { return "⅔" }
-        if abs(ratio - 0.22) < 0.03 { return "sidebar" }
-        if abs(ratio - 0.78) < 0.03 { return "large" }
+        if abs(ratio - 0.22) < 0.03 { return L10n.t(.ratioSidebarWord) }
+        if abs(ratio - 0.78) < 0.03 { return L10n.t(.ratioWideWord) }
         return String(format: "%.0f%%", ratio * 100)
     }
 }

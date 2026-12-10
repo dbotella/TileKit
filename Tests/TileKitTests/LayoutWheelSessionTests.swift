@@ -154,7 +154,9 @@ struct LayoutWheelSessionTests {
         #expect(session.recommendedSector == .left) // tip is main
         session.select(.right) // Égal — not the tip
         #expect(!session.followsRecommendation)
-        #expect(session.label.contains("reco était"))
+        // Label is locale-dependent (CI runners are often en_US).
+        let marked = ["reco était", "reco was", "sugerencia era", "sugestão era"]
+        #expect(marked.contains(where: { session.label.contains($0) }))
         session.select(.left) // Principal matches tip structure
         #expect(session.followsRecommendation)
         #expect(session.selectedIntent.edge == .left)
